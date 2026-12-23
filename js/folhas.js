@@ -4,7 +4,9 @@ import { estado, mudar, enderecoValido, guardarFoto, tirarFoto } from './dados.j
 import { preparar, mostrar } from './fotos.js';
 import { TERMOS } from './termos.js';
 import { desenharPote } from './desenhos.js';
-import { ETAPAS, NIVEIS, LUGARES, lugarEm, chamar, noGenero, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
+import { PASSOS, PASSOS_LEVAIN, acharPasso, eventoDoPasso, devolutiva, detalhes } from './passos.js';
+import { prepararSom } from './som.js';
+import { ETAPAS, NIVEIS, LUGARES, lugarEm, levain, fornada, chamar, noGenero, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
 
 const $ = document.getElementById('folha');
 let voltar = null;
@@ -20,7 +22,7 @@ function abrir(titulo, corpo, enviar, aoMudar) {
   f.onsubmit = async ev => {
     ev.preventDefault(); erro.hidden = true;
     const b = ev.submitter; if (b) b.disabled = true;
-    try { const r = await enviar?.(new FormData(f), ev.submitter?.value, f); if (typeof r === 'string') { erro.textContent = r; erro.hidden = false; } else fechar(); }
+    try { const r = await enviar?.(new FormData(f), ev.submitter?.value, f); if (typeof r === 'string') { erro.textContent = r; erro.hidden = false; } else if (typeof r === 'function') r(); else fechar(); }
     catch (x) { erro.textContent = 'Não consegui guardar. Seus dados anteriores continuam como estavam. ' + (x.name === 'QuotaExceededError' ? 'Falta espaço neste aparelho.' : 'Tente de novo.'); erro.hidden = false; console.error(x); }
     if (b) b.disabled = false;
   };
@@ -90,8 +92,9 @@ export function observar(tid) {
       const arq = d.get('foto'), dados = { nivel: d.get('nivel') || null }; if (pct) dados.pct = pct; if (d.get('bolhas')) dados.bolhas = true;
       const viu = dados.nivel || dados.bolhas || d.get('texto').trim() || arq?.size;
       if (!viu && !mudou) return 'Anote pelo menos uma coisa: lugar, nível, bolhas, texto ou foto.';
-      const gravar = fotoId => mudar(e => { if (mudou) e.eventos.push(eventoLugar(lugar, desde, d.get('desdeAprox'))); if (!viu) return; if (fotoId) dados.fotoId = fotoId; e.eventos.push(novoEvento({ tipo: 'obs-levain', sujeito: 'levain', quando: q, titulo: dados.nivel ? nivelTexto(dados) : dados.bolhas ? 'Bolhas no levain' : 'Observação do levain', texto: d.get('texto').trim(), dados })); });
-      if (arq?.size) return comFoto(arq, gravar); await gravar();
+      let ev; const gravar = fotoId => mudar(e => { if (mudou) e.eventos.push(ev = eventoLugar(lugar, desde, d.get('desdeAprox'))); if (!viu) return; if (fotoId) dados.fotoId = fotoId; e.eventos.push(ev = novoEvento({ tipo: 'obs-levain', sujeito: 'levain', quando: q, titulo: dados.nivel ? nivelTexto(dados) : dados.bolhas ? 'Bolhas no levain' : 'Observação do levain', texto: d.get('texto').trim(), dados })); });
+      if (arq?.size) { const er2 = await comFoto(arq, gravar); if (er2) return er2; } else await gravar();
+      return () => retorno(ev);
     }, f => { previa(f); const d = new FormData(f), l = d.get('lugar'); f.querySelector('[data-pct]').hidden = d.get('nivel') !== 'cresceu'; f.querySelector('[data-desde]').hidden = !l || l === atual; });
 }
 
@@ -102,16 +105,88 @@ export function mudarLugar() {
   abrir(!atual ? 'Onde o levain está' : para === 'fora' ? 'Tirar da geladeira' : 'Colocar na geladeira', h`${atual ? '' : lugares('geladeira', 'Ele está agora')}${quando(undefined, !atual ? 'Desde quando' : para === 'fora' ? 'Quando saiu' : 'Quando entrou')}${aproximado('aprox')}<p class="menor">Se você esqueceu de anotar na hora, coloque aqui o horário em que aconteceu.</p>${texto()}<div class="acoes"><button class="bt forte">Guardar</button></div>`,
     async d => {
       const q = d.get('quando'), er = conferirQuando(q) || conferirMudanca(q); if (er) return er;
-      await mudar(e => { e.eventos.push(eventoLugar(atual ? para : d.get('lugar'), q, d.get('aprox'), d.get('texto').trim())); });
+      const ev = eventoLugar(atual ? para : d.get('lugar'), q, d.get('aprox'), d.get('texto').trim()); await mudar(e => { e.eventos.push(ev); }); return () => retorno(ev);
     });
 }
 
-export function etapa(dizer, tid) {
-  const frases = [['Fiz um movimento', 'Um movimento de dobra', 1], ['Terminei uma rodada de dobras', 'Uma rodada completa', 1], ['Terminei a última rodada de dobras', 'A última rodada de dobras', 1], ['Coloquei o sal', 'Sal incorporado'], ['A massa cresceu', 'A massa cresceu'], ['A massa ainda não cresceu', 'A massa ainda não cresceu'], ['Coloquei a massa na geladeira', 'Massa na geladeira'], ['Tirei a massa da geladeira', 'Massa fora da geladeira'], ['Modelei o pão', 'Pão modelado'], ['Coloquei o pão no forno', 'Pão no forno'], ['Tirei o pão do forno', 'Pão fora do forno'], ['Provei o pão', 'Pão provado, fornada concluída']];
-  const f = abrir('Registrar uma etapa', h`<p>Toque no que você acabou de fazer ou ver. O horário será o de agora e pode ser corrigido depois.</p><p class="menor">Uma rodada corresponde a quatro movimentos, um de cada lado da massa.</p><div class="escolhas">${frases.map(([t, r]) => h`<button type="button" class="bt" data-frase="${t}">${r}</button>`)}</div><div class="acoes">${soMarcar(tid)}</div>`,
-    async (d, b) => { if (b === 'marcar') await marcar(tid); });
-  f.querySelectorAll('[data-frase]').forEach(b => b.onclick = () => { fechar(); dizer(b.dataset.frase); });
+/** Mostra a resposta do app a um registro, com a opção de ligar um timer. */
+function retorno(ev) {
+  const e = estado(), x = e.eventos.find(v => v.id === ev.id); if (!x) return;
+  const { texto: t, lembrete: l } = devolutiva(e, x, new Date()), det = detalhes(x.dados), falta = l && Math.max(1, Math.round((data(l.quando) - new Date()) / 6e4));
+  const tempos = l ? [...new Set([falta, ...[15, 20, 25, 30, 40, 45, 60, 90]])].sort((a, b) => a - b) : [];
+  abrir('Anotado', h`<div class="retorno">${cru(desenharPote(levain(e, new Date())?.status || 'Em crescimento', 18, true))}<div><b>${x.titulo}</b>${det ? h`<p class="menor">${det}</p>` : ''}</div></div><p class="devolutiva">${t}</p>
+  ${l ? h`<div class="timer-novo"><b>Quer um timer?</b><p>${l.titulo}</p><label class="campo curto"><span>Daqui a</span><select name="min">${opcoes(tempos.map(m => [String(m), m === 60 ? '1 hora' : m === 90 ? '1 hora e meia' : `${m} min`]), String(falta))}</select></label></div><div class="acoes"><button class="bt forte" value="timer">Ligar o timer</button><button class="bt" value="ok">Agora não</button></div><p class="menor">O timer toca com o app aberto na tela. Com o celular bloqueado, ele ainda não avisa.</p>` : h`<div class="acoes"><button class="bt forte" value="ok">Pronto</button></div>`}`,
+    async (d, bt) => { if (bt === 'timer') { prepararSom(); await ligarTimer(l.titulo, l.detalhe, +d.get('min')); } });
 }
+export const ligarTimer = (titulo, detalhe, min) => mudar(e => { const q = Date.now() + min * 6e4; e.tarefas.push({ id: novoId(), chave: 'manual', titulo, detalhe, quando: iso(new Date(q)), timer: q, status: 'aberta', criadaEm: iso(new Date()), versoes: [] }); });
+/** Timer solto, para qualquer coisa. */
+export function timerLivre() {
+  abrir('Novo timer', h`${linhaTexto('titulo', 'Para quê', '', 'placeholder="Ex.: tirar o pão do forno"')}<div class="campo curto">${numero('min', 'Daqui a quantos minutos', 30)}</div><p class="menor">O timer toca com o app aberto na tela.</p><div class="acoes"><button class="bt forte">Ligar o timer</button></div>`,
+    async d => { const m = n(d.get('min')); if (!(m > 0 && m <= 1440)) return 'Escolha entre 1 e 1.440 minutos.'; prepararSom(); await ligarTimer(d.get('titulo').trim() || 'Timer', '', m); });
+}
+/** O tempo acabou: mostra o que fazer agora. */
+export const tocou = t => abrir('Deu o tempo!', h`<p class="devolutiva"><b>${t.titulo}</b></p>${t.detalhe ? h`<p>${t.detalhe}</p>` : ''}<div class="acoes"><button class="bt forte" value="feito">Já fiz</button><button class="bt" value="5">Mais 5 min</button><button class="bt" value="10">Mais 10 min</button></div>`,
+  async (d, b) => { if (b === 'feito') return void await marcar(t.id); const q = Date.now() + (+b || 5) * 6e4; await mexer(t.id, { quando: iso(new Date(q)), timer: q, tocou: false }); });
+
+const TEMPOS = [['0', 'Agora'], ['15', 'Há 15 min'], ['30', 'Há 30 min'], ['60', 'Há 1 hora'], ['outro', 'Outro horário']];
+const fichas = (nome, itens, tipo = 'radio', marcado) => h`<div class="fichas">${itens.map(([k, r]) => h`<label class="ficha"><input type="${tipo}" name="${nome}" value="${k}" ${k === marcado ? cru('checked') : ''}><span>${r}</span></label>`)}</div>`;
+/** Pergunta os detalhes de um passo. Tudo é opcional, menos o horário. */
+function detalharPasso(p, fid, livre) {
+  const e = estado(), f = e.fornadas.find(x => x.id === fid), s = f && fornada(e, f);
+  const volta = s && p.para && p.para !== 'concluida' && ETAPAS.findIndex(x => x.id === p.para) < s.i;
+  abrir(livre || p.nome, h`${volta ? h`<p class="alerta">O caderno mostra o pão em ${s.etapa.nome.toLowerCase()}. Ao guardar, ele volta para ${ETAPAS.find(x => x.id === p.para).nome.toLowerCase()}.</p>` : ''}
+  <fieldset><legend>Quando foi</legend>${fichas('tempo', TEMPOS, 'radio', '0')}</fieldset><div data-outro>${quando()}${aproximado('aprox')}</div>
+  ${(p.campos || []).map(([k, r, o, varios]) => Array.isArray(o) ? h`<fieldset><legend>${r}</legend>${fichas(k, o.map(x => [x, x]), varios ? 'checkbox' : 'radio')}</fieldset>` : h`<div class="campo curto">${numero(k, r, '', `placeholder="Ex.: ${o}"`)}</div>`)}
+  ${texto()}${campoFoto('Foto (opcional)')}<div class="acoes"><button class="bt forte">Guardar</button></div>`,
+    async d => {
+      const outro = d.get('tempo') === 'outro', q = outro ? d.get('quando') : iso(somaMin(new Date(), -d.get('tempo'))), er = outro && conferirQuando(q); if (er) return er;
+      const dados = {};
+      for (const [k, r, o, varios] of p.campos || []) {
+        if (varios) { const l = d.getAll(k); if (l.length) dados[k] = l; } else if (Array.isArray(o)) { if (d.get(k)) dados[k] = d.get(k); }
+        else if (d.get(k).trim()) { const v = n(d.get(k)); if (!(v > 0 && v <= 350)) return `Confira o número em "${r}".`; dados[k] = v; }
+      }
+      const arq = d.get('foto'); let ev;
+      const gravar = fotoId => mudar(e => {
+        const f = e.fornadas.find(x => x.id === fid); if (fotoId) dados.fotoId = fotoId;
+        ev = novoEvento({ ...eventoDoPasso(p, f && fornada(e, f), fid, { dados, quando: q, precisao: outro ? d.get('aprox') ? 'aprox' : 'exata' : d.get('tempo') === '0' ? 'exata' : 'aprox', texto: d.get('texto').trim() }), ...(livre && { titulo: livre }) }); e.eventos.push(ev);
+      });
+      if (arq?.size) { const er2 = await comFoto(arq, gravar); if (er2) return er2; } else await gravar();
+      return () => retorno(ev);
+    }, f => { previa(f); f.querySelector('[data-outro]').hidden = new FormData(f).get('tempo') !== 'outro'; });
+}
+const LIVRE = { id: 'livre' };
+/** Registrar: mostra primeiro o que combina com a etapa atual, depois todo o resto e o texto livre. */
+export function etapa(alvo, tid) {
+  const e = estado(), at = fornadaAtual(e), f = alvo === 'levain' ? null : at;
+  if (!f && !e.levain) return fichaFornada();
+  const s = f && fornada(e, f), doLevain = !f;
+  const botao = p => h`<button type="button" class="bt passo" data-passo="${p.id}"><span>${p.nome}${p.sub ? h`<small>${p.sub}</small>` : ''}</span></button>`;
+  const prontos = doLevain ? [['alimentar', chamar(e.levain, 'Alimentei '), alimentar], ['observar', chamar(e.levain, 'Olhei como está '), () => observar()], ['lugar', rotuloLugar(), mudarLugar]] : [];
+  const i = s?.i ?? 0, perto = f ? [...PASSOS[ETAPAS[i].id], ...(ETAPAS[i + 1] ? PASSOS[ETAPAS[i + 1].id] : [])] : [], resto = f ? ETAPAS.filter((x, k) => k !== i && k !== i + 1) : [];
+  const troca = f && e.levain || doLevain && at ? h`<div class="fila troca" role="group" aria-label="O que você quer registrar">${[['pao', at.nome], ['levain', e.levain.nome || 'Meu levain']].map(([k, r]) => h`<button type="button" class="bt" data-alvo="${k}" aria-pressed="${(k === 'levain') === doLevain ? 'true' : 'false'}">${r}</button>`)}</div>` : '';
+  const g = abrir('O que está acontecendo?', h`${troca}${f ? h`<p class="menor">O pão está em ${s.etapa.nome.toLowerCase()}. Estes são os passos mais prováveis agora.</p>` : ''}
+  <div class="escolhas">${prontos.map(([k, r]) => h`<button type="button" class="bt passo" data-pronto="${k}"><span>${r}</span></button>`)}${(doLevain ? PASSOS_LEVAIN : perto).map(botao)}</div>
+  ${resto.length ? h`<div class="outras"><p class="menor">Outros momentos</p>${resto.map(x => h`<details><summary>${x.nome}</summary><div class="escolhas">${PASSOS[x.id].map(botao)}</div></details>`)}</div>` : ''}
+  <div class="proprio">${linhaTexto('livre', 'Foi outra coisa? Escreva do seu jeito', '', 'placeholder="Ex.: borrifei água no pão"')}<div class="acoes"><button class="bt" value="livre">Continuar</button>${soMarcar(tid)}</div></div>`,
+    async (d, b) => { if (b === 'marcar') return void await marcar(tid); const t = d.get('livre').trim(); if (!t) return 'Escreva o que aconteceu ou toque em uma opção acima.'; return () => detalharPasso(LIVRE, f?.id, t); });
+  g.querySelectorAll('[data-passo]').forEach(b => { b.onclick = () => detalharPasso(acharPasso(b.dataset.passo), f?.id); });
+  g.querySelectorAll('[data-pronto]').forEach(b => { b.onclick = () => prontos.find(([k]) => k === b.dataset.pronto)[2](); });
+  g.querySelectorAll('[data-alvo]').forEach(b => { b.onclick = () => etapa(b.dataset.alvo, tid); });
+}
+
+/* Tutoriais: o que a pessoa aprendeu, com os links que ajudaram */
+export function tutorial(id) {
+  const t = estado().tutoriais?.find(x => x.id === id);
+  abrir(t ? 'Editar tutorial' : 'Novo tutorial', h`${linhaTexto('titulo', 'O que você aprendeu', t?.titulo, 'placeholder="Ex.: como modelar sem rasgar a massa"')}<label class="campo"><span>Tema</span><select name="tema">${opcoes(TEMAS.map(x => [x, x]), t?.tema || TEMAS[0])}</select></label><label class="campo"><span>Explicação ou passo a passo</span><textarea name="texto" rows="8" maxlength="8000">${t?.texto || ''}</textarea></label><label class="campo"><span>Vídeos e fotos que ajudam (opcional)</span><small>Um endereço por linha.</small><textarea name="links" rows="3" maxlength="4000" autocapitalize="off" spellcheck="false" placeholder="https://">${(t?.links || []).join('\n')}</textarea></label><div class="acoes"><button class="bt forte">Guardar tutorial</button></div>`,
+    async d => {
+      const titulo = d.get('titulo').trim(), tx = d.get('texto').trim(), links = d.get('links').split('\n').filter(x => x.trim()).map(acharEndereco); if (!titulo) return 'Dê um título ao tutorial.'; if (!tx && !links.length) return 'Escreva a explicação ou cole pelo menos um link.';
+      if (links.some(u => !enderecoValido(u))) return 'Confira os links: cada linha precisa de um endereço completo, como https://site.com.';
+      const novo = { titulo, tema: d.get('tema'), texto: tx, links };
+      await mudar(e => { e.tutoriais ||= []; const x = e.tutoriais.find(x => x.id === id); if (x) Object.assign(x, novo); else e.tutoriais.push({ id: novoId(), ...novo, criadoEm: iso(new Date()) }); });
+    });
+}
+export const apagarTutorial = id => { const t = estado().tutoriais.find(x => x.id === id); confirmar('Apagar este tutorial?', h`<p><b>${t.titulo}</b></p><p>Não dá para desfazer.</p>`, 'Apagar tutorial', () => mudar(e => { e.tutoriais = e.tutoriais.filter(x => x.id !== id); })); };
+const TEMAS = ['Levain', 'Mistura e dobras', 'Fermentação', 'Modelagem', 'Forno', 'Outros'];
 
 /* Botão + de Meu levain e de Fornadas */
 function menu(titulo, itens) {
@@ -135,7 +210,7 @@ export function batizar() {
       await mudar(e => { const antes = e.levain.nome; Object.assign(e.levain, novo); if (antes !== novo.nome) e.eventos.push(novoEvento({ tipo: 'nome', sujeito: 'levain', titulo: `Agora ${novo.artigo === 'a' ? 'ela' : 'ele'} se chama ${novo.nome}`, texto: antes ? `Antes era ${antes}.` : 'Dia do batismo.' })); });
     }, f => { const v = lerNome(new FormData(f)); f.querySelector('[data-placa]').textContent = v.nome ? `Oi, eu sou ${v.artigo} ${v.nome}!` : 'Oi! Como eu me chamo?'; });
 }
-export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], [rotuloLugar(), mudarLugar], ['Adicionar foto', () => foto('levain')], [estado().levain.nome ? 'Trocar o nome' : 'Dar um nome', batizar], ['Editar os dados do levain', perfilLevain]]);
+export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], [rotuloLugar(), mudarLugar], ['Registrar outra coisa', () => etapa('levain')], ['Adicionar foto', () => foto('levain')], [estado().levain.nome ? 'Trocar o nome' : 'Dar um nome', batizar], ['Editar os dados do levain', perfilLevain]]);
 export function perfilLevain() {
   const l = estado().levain, tipos = ['Líquido', 'Sólido', 'Desidratado', 'Não informado'];
   abrir(l ? 'Dados do levain' : 'Adicionar meu levain', h`${l ? '' : camposNome()}<label class="campo"><span>Consistência</span><select name="tipo">${opcoes(tipos.map(x => [x, x === 'Não informado' ? 'Não sei' : x]), l?.tipo || 'Não informado')}</select></label>${linhaTexto('origem', 'De onde veio (opcional)', l?.origem, 'placeholder="Ex.: ganhei de uma amiga"')}<label class="campo"><span>Com você desde (opcional)</span><input type="date" name="desde" max="${dia(new Date())}" value="${l?.recebidoEm || ''}"></label>${linhaTexto('farinha', 'Farinha que ele come (opcional)', l?.farinha, 'placeholder="Ex.: farinha branca comum"')}<div class="acoes"><button class="bt forte">${l ? 'Guardar mudanças' : 'Guardar meu levain'}</button></div>`,
@@ -156,14 +231,15 @@ export function alimentar() {
       const g = { levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }; if (Object.values(g).some(Number.isNaN)) return PESO_RUIM;
       const tf = d.get('tipoFarinha').trim(), t = d.get('texto').trim(), lugar = d.get('lugar'), mudou = lugar && lugar !== atual;
       if (mudou) { const e2 = conferirMudanca(d.get('quando')); if (e2) return e2; }
-      await mudar(e => { if (mudou) e.eventos.push(eventoLugar(lugar, d.get('quando'))); e.eventos.push(novoEvento({ tipo: 'alimentacao', sujeito: 'levain', quando: d.get('quando'), titulo: `Alimentação${proporcao(g) ? ' ' + proporcao(g) : ''}`, texto: [tf && `Farinha: ${tf}.`, t].filter(Boolean).join(' '), dados: { subtipo: 'rotina', ...g, temperatura: e.perfil.temperatura } })); });
+      let ev; await mudar(e => { if (mudou) e.eventos.push(eventoLugar(lugar, d.get('quando'))); e.eventos.push(ev = novoEvento({ tipo: 'alimentacao', sujeito: 'levain', quando: d.get('quando'), titulo: `Alimentação${proporcao(g) ? ' ' + proporcao(g) : ''}`, texto: [tf && `Farinha: ${tf}.`, t].filter(Boolean).join(' '), dados: { subtipo: 'rotina', ...g, temperatura: e.perfil.temperatura } })); });
+      return () => retorno(ev);
     }, f => { const d = new FormData(f), p = proporcao({ levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }); f.querySelector('[data-prop]').textContent = p ? `Proporção ${p} (levain, farinha, água).` : 'Se não souber algum peso, deixe em branco.'; });
 }
 
-export const maisHoje = dizer => { const e = estado(), f = fornadaAtual(e); menu('Adicionar', [...(e.levain ? [['Alimentação do levain', alimentar], ['Observação do levain', () => observar()], [`Levain: ${rotuloLugar().toLowerCase()}`, mudarLugar], ['Foto do levain', () => foto('levain')]] : [['Meu levain', perfilLevain]]), ...(f ? [['Etapa do pão', () => etapa(dizer)], ['Anotação no diário do pão', () => diario(f.id)], ['Foto do pão', () => foto(f.id)]] : [['Um pão', () => fichaFornada()]])]); };
-export function maisFornada(dizer) {
+export const maisHoje = () => { const e = estado(), f = fornadaAtual(e); menu('Adicionar', [...(e.levain ? [['Alimentação do levain', alimentar], ['Observação do levain', () => observar()], [`Levain: ${rotuloLugar().toLowerCase()}`, mudarLugar], ['Foto do levain', () => foto('levain')]] : [['Meu levain', perfilLevain]]), ...(f ? [['Etapa do pão', () => etapa()], ['Anotação no diário do pão', () => diario(f.id)], ['Foto do pão', () => foto(f.id)]] : [['Um pão', () => fichaFornada()]]), ['Timer', timerLivre]]); };
+export function maisFornada() {
   const f = fornadaAtual(estado());
-  return !f ? fichaFornada() : menu(`Adicionar em ${f.nome}`, [['Registrar uma etapa', () => etapa(dizer)], ['Escrever no diário', () => diario(f.id)], ['Adicionar foto', () => foto(f.id)], ['Editar nome e ingredientes', () => fichaFornada(f.id)], ['Adicionar outro pão', () => fichaFornada()]]);
+  return !f ? fichaFornada() : menu(`Adicionar em ${f.nome}`, [['Registrar uma etapa', () => etapa()], ['Escrever no diário', () => diario(f.id)], ['Adicionar foto', () => foto(f.id)], ['Editar nome e ingredientes', () => fichaFornada(f.id)], ['Adicionar outro pão', () => fichaFornada()]]);
 }
 const listaIng = f => f.ingredientes.map(i => `${i.nome} ${num(i.g)} g`).join(', ') || 'sem ingredientes';
 export function fichaFornada(id) {
@@ -257,7 +333,7 @@ export function corrigirRegistro(id) {
   f.elements.quando.addEventListener('change', () => { if (f.elements.precisao.value === 'dia' && f.elements.quando.value.slice(11) !== x.quando.slice(11)) f.elements.precisao.value = 'exata'; });
 }
 
-const mexer = (tid, m) => mudar(e => { const t = e.tarefas.find(t => t.id === tid); if (!t) return; const { versoes, ...antes } = structuredClone(t); t.versoes.push({ em: iso(new Date()), antes }); Object.assign(t, m); });
+const mexer = (tid, m) => mudar(e => { const t = e.tarefas.find(t => t.id === tid); if (!t) return; const { versoes, ...antes } = structuredClone(t); t.versoes.push({ em: iso(new Date()), antes }); Object.assign(t, m); if (t.timer && m.quando !== undefined && !m.timer) { if (m.quando === null) delete t.timer; else if (m.quando !== antes.quando) { t.timer = data(m.quando).getTime(); t.tocou = false; } } });
 export function adiar(tid) {
   const t = estado().tarefas.find(t => t.id === tid); if (!t) return;
   const a = new Date(), am = somaDias(a, 1); am.setHours(7, 0, 0, 0);

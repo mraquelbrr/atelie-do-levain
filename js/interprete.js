@@ -3,6 +3,7 @@
 import { normal, iso, dia, data, somaMin, somaDias, hora, diaRelativo, quandoTexto, num, novoId } from './util.js';
 import { ETAPAS, posEtapa, fornada, fornadaAtual, hidratacao, levain, tarefas, horaTarefa, ativos, proporcao, nivelTexto, novoEvento, corrigir, LUGARES, noGenero, proximaFornada } from './regras.js';
 import { TERMOS } from './termos.js';
+import { PASSOS, eventoDoPasso, devolutiva } from './passos.js';
 
 const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40 };
 const ORD = { primeira: 1, primeiro: 1, segunda: 2, segundo: 2, terceira: 3, terceiro: 3, quarta: 4, quarto: 4, quinta: 5, quinto: 5, sexta: 6, sexto: 6 };
@@ -73,6 +74,14 @@ export function interpretarFrase(original, e, agora, pergunta = false) {
   const ev = x => ({ ...q, texto: original, ...x });
   const as = () => t ? ` ${diaRelativo(q.quando, agora)}${q.precisao === 'dia' ? ', sem horário' : `, às ${hora(q.quando)}`}` : ' agora';
   const ok = r => talvez && r?.registrar ? { texto: `Você não pareceu ter certeza. Registro "${r.registrar[0].titulo}"?`, opcoes: [{ rotulo: 'Sim, registrar', chaves: ['sim'], acao: { faz: 'registrar', evento: r.registrar[0] } }, NAO] } : r;
+
+  // Passos detalhados: pré-aquecer o forno, tirar a tampa, teste do dedo...
+  const p = !neg && Object.values(PASSOS).flat().find(p => p.busca?.test(n));
+  if (p) {
+    if (!f) return semFornada(original);
+    const gr = n.match(/(\d{2,3})\s*(?:°|graus|º)/), dados = p.campos?.some(([k]) => k === 'grau') && gr ? { grau: +gr[1] } : {}, x = eventoDoPasso(p, s, f.id, { dados, ...q, texto: original });
+    return ok(registrar(x, `Registrei: ${p.titulo.toLowerCase()}${as()}. ${devolutiva(e, { ...x, versoes: [] }, agora).texto}`));
+  }
 
   // Crescimento
   const pct = n.match(/(\d{1,3})\s*(?:%|por cento)/), cresc = /\b(cresc|subi|dobrou|triplicou|dobrado|borbulh|bolha|baixou|murchou|desceu|caiu|mesmo nivel|na marca)/.test(n);

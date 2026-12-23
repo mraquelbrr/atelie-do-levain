@@ -2,6 +2,7 @@
 import { h, cru, hora, dia, diaLongo, diaCurto, diaRelativo, data, iso, quandoTexto, num, rede, duracao } from './util.js';
 import { ETAPAS, ativos, ordenar, fornada, fornadaAtual, hidratacao, levain, chamar, noGenero, LUGARES, lugarEm, nivelTexto, proporcao, tarefas, horaTarefa, passos, saudacao, mensagemDoDia } from './regras.js';
 import { TERMOS } from './termos.js';
+import { emAndamento, detalhes } from './passos.js';
 import { PECAS, CORES } from './marca.js';
 import { CARIMBO, RAMO, desenharPote } from './desenhos.js';
 
@@ -17,17 +18,18 @@ export const I = {
   mais: ic('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'),
   ajustes: ic('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
   marca: ic('<circle cx="12" cy="12" r="9"/><path d="M12 17V7M12 10.5q2.500-.5 3.500-3M12 10.5q-2.500-.5-3.500-3M12 14.500q2.500-.5 3.500-3M12 14.500q-2.500-.5-3.500-3"/>'),
+  tutoriais: ic('<path d="M3 8l9-4 9 4-9 4zM7 10v5c2 2 8 2 10 0v-5M21 8v6"/>'),
   mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   lapis: ic('<path d="M4 20l1-4L16 5l3 3L8 19z"/>'),
 };
-export const AREAS = [['hoje', 'Hoje'], ['levain', 'Meu levain'], ['fornadas', 'Fornadas'], ['receitas', 'Receitas'], ['calculadoras', 'Calculadoras'], ['diario', 'Diário'], ['descobertas', 'Descobertas'], ['marca', 'Identidade visual']];
+export const AREAS = [['hoje', 'Hoje'], ['levain', 'Meu levain'], ['fornadas', 'Fornadas'], ['receitas', 'Receitas'], ['calculadoras', 'Calculadoras'], ['diario', 'Diário'], ['descobertas', 'Descobertas'], ['tutoriais', 'Tutoriais'], ['marca', 'Identidade visual']];
 const bt = (acao, rotulo, classe = '', extra = '') => h`<button type="button" class="bt ${classe}" data-acao="${acao}" ${cru(extra)}>${rotulo}</button>`;
 const termo = (k, rotulo) => h`<button type="button" class="termo" data-acao="termo" data-id="${k}" aria-label="${rotulo}: ver o que é">${rotulo}</button>`;
 const id = x => `data-id="${String(x).replace(/[^\w-]/g, '')}"`;
 
 export function menus(rota) {
   const at = r => rota === r || (r === 'hoje' && rota === 'registros') ? cru('aria-current="page"') : '';
-  const emMais = ['mais', 'calculadoras', 'diario', 'descobertas', 'marca', 'ajustes'].includes(rota);
+  const emMais = ['mais', 'calculadoras', 'diario', 'descobertas', 'tutoriais', 'marca', 'ajustes'].includes(rota);
   return {
     lateral: h`<div class="marca">${cru(RAMO)}<span>Ateliê do Levain</span></div>${AREAS.map(([r, n]) => h`<a class="item" href="#/${r}" ${at(r)}>${I[r]}${n}</a>`)}<a class="item fim" href="#/ajustes" ${at('ajustes')}>${I.ajustes}Ajustes</a>`,
     inferior: h`${AREAS.slice(0, 4).map(([r, n]) => h`<a href="#/${r}" ${at(r)}>${I[r]}<span>${n}</span></a>`)}<a href="#/mais" ${emMais ? cru('aria-current="page"') : ''}>${I.mais}Mais</a>`,
@@ -39,7 +41,7 @@ const horaRegistro = x => h`${x.precisao === 'aprox' ? h`<span class="so-leitor"
 export function registro(x, agora, e) {
   const l = e && x.tipo === 'obs-levain' && x.precisao !== 'dia' ? lugarEm(e, x.quando) : null;
   return h`<li class="registro ${x.anulado ? 'anulado' : ''}"><span class="margem">${horaRegistro(x)}</span>
-  <div class="corpo"><b>${x.titulo}</b>${x.anulado ? h`<p class="menor">Anulado. Não conta mais no caderno.</p>` : ''}${gramas(x.dados) ? h`<p>${gramas(x.dados)}</p>` : ''}${x.dados.bolhas ? h`<p>Com bolhas.</p>` : ''}${l ? h`<p>${LUGARES[l.lugar]}${l.tempo ? `, há ${l.tempo}` : ''}.</p>` : ''}${x.texto && x.texto !== x.titulo ? h`<p class="menor">${x.texto}</p>` : ''}${miniatura(x)}
+  <div class="corpo"><b>${x.titulo}</b>${x.anulado ? h`<p class="menor">Anulado. Não conta mais no caderno.</p>` : ''}${gramas(x.dados) ? h`<p>${gramas(x.dados)}</p>` : ''}${x.dados.bolhas ? h`<p>Com bolhas.</p>` : ''}${detalhes(x.dados) ? h`<p>${detalhes(x.dados)}</p>` : ''}${l ? h`<p>${LUGARES[l.lugar]}${l.tempo ? `, há ${l.tempo}` : ''}.</p>` : ''}${x.texto && x.texto !== x.titulo ? h`<p class="menor">${x.texto}</p>` : ''}${miniatura(x)}
   <button type="button" class="bt leve" data-acao="corrigir" ${cru(id(x.id))} aria-label="Corrigir registro: ${x.titulo}">Corrigir${x.versoes.length ? ` (${x.versoes.length} ${x.versoes.length === 1 ? 'versão anterior' : 'versões anteriores'})` : ''}</button></div></li>`;
 }
 const miniatura = x => x.dados.fotoId ? h`<button type="button" class="mini" data-acao="ver-foto" ${cru(id(x.id))} aria-label="Abrir foto: ${x.texto || x.titulo}"><img data-foto="${x.dados.fotoId}" alt=""></button>` : '';
@@ -50,7 +52,7 @@ function galeria(l, agora, alvo) {
   return h`<section class="folga"><h2>Fotos</h2>${f.length ? h`<ul class="galeria">${f.map(x => h`<li>${miniatura(x)}<p class="menor">${quandoTexto(x, agora)}</p></li>`)}</ul>` : h`<p>Nenhuma foto ainda. Fotografe sempre do mesmo ângulo para comparar melhor.</p>`}<div class="fila folga">${btFoto(alvo)}</div></section>`;
 }
 /** Versão curta, para a linha do dia. */
-const registroCurto = x => { const d = x.dados, g = d.levain && d.farinha && d.agua; return h`<li class="registro curto"><span class="margem">${horaRegistro(x)}</span><div class="corpo"><div><b>${x.titulo}</b><p class="menor">${g ? `${num(d.levain)} g de levain + ${num(d.farinha)} g de farinha + ${num(d.agua)} g de água = ${num(d.levain + d.farinha + d.agua)} g` : x.texto !== x.titulo ? x.texto : ''}</p>${miniatura(x)}</div><button type="button" class="bt icone" data-acao="corrigir" ${cru(id(x.id))} aria-label="Corrigir registro: ${x.titulo}">${I.lapis}</button></div></li>`; };
+const registroCurto = x => { const d = x.dados, g = d.levain && d.farinha && d.agua; return h`<li class="registro curto"><span class="margem">${horaRegistro(x)}</span><div class="corpo"><div><b>${x.titulo}</b><p class="menor">${g ? `${num(d.levain)} g de levain + ${num(d.farinha)} g de farinha + ${num(d.agua)} g de água = ${num(d.levain + d.farinha + d.agua)} g` : [detalhes(x.dados), x.texto !== x.titulo && x.texto].filter(Boolean).join(' ')}</p>${miniatura(x)}</div><button type="button" class="bt icone" data-acao="corrigir" ${cru(id(x.id))} aria-label="Corrigir registro: ${x.titulo}">${I.lapis}</button></div></li>`; };
 const linhas = (l, agora, e, vazio) => l.length ? h`<ol class="linha">${l.map(x => registro(x, agora, e))}</ol>` : h`<p class="menor">${vazio}</p>`;
 function porDia(l, agora, e) {
   const g = new Map(); for (const x of ordenar(l)) { const k = x.quando.slice(0, 10); g.set(k, [...(g.get(k) || []), x]); }
@@ -84,8 +86,11 @@ export function cartaoLevain(e, agora, curto = false) {
   ${e.levain.farinha ? h`<dt>Farinha</dt><dd>${e.levain.farinha}</dd>` : ''}<dt>Cozinha</dt><dd>${num(e.perfil.temperatura)} °C</dd>
   <dt>Nível</dt><dd>${L.nivel ? h`${nivelTexto(L.nivel.dados)}<small>${quandoTexto(L.nivel, agora)}</small>` : 'Nada anotado desde a alimentação'}</dd>
   <dt>Próxima olhada</dt><dd>${olhar}<small>Hora sugerida para olhar. Não é previsão do ${termo('pico', 'pico')}</small></dd></dl>
-  <div class="fila">${bt('observar', `Observar ${chamar(e.levain)}`, e.levain.nome ? 'forte' : '')}${btLugar(L, e.levain)}${bt('calcular', 'Calcular alimentação')}${avisoMofo}</div></section>`;
+  <div class="fila">${bt('observar', `Observar ${chamar(e.levain)}`, e.levain.nome ? 'forte' : '')}${btLugar(L, e.levain)}${bt('etapa-levain', 'Registrar outra coisa')}${bt('calcular', 'Calcular alimentação')}${avisoMofo}</div></section>`;
 }
+export const contagem = ate => { const s = Math.max(0, Math.ceil((ate - Date.now()) / 1000)), p = x => String(x).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}` : `${p(Math.floor(s / 60))}:${p(s % 60)}`; };
+const timers = e => { const l = e.tarefas.filter(t => t.timer && t.status === 'aberta').sort((a, b) => a.timer - b.timer); return l.length ? h`<section class="timers" aria-label="Timers">${l.map(t => h`<div class="timer ${t.timer <= Date.now() ? 'acabou' : ''}"><div><b>${t.titulo}</b><p class="menor">${t.timer <= Date.now() ? 'Deu o tempo' : `Toca às ${hora(t.quando)}`}</p></div><strong data-conta="${t.timer}" role="timer">${contagem(t.timer)}</strong><button type="button" class="bt leve" data-acao="concluir" ${cru(id(t.id))} aria-label="Concluir: ${t.titulo}">Concluir</button></div>`)}</section>` : ''; };
+const andamento = (e, f, agora) => { const a = emAndamento(e, f, agora); return a ? h`<div class="andamento"><b>${a.evento.titulo}</b><p>${a.tempo[0].toUpperCase() + a.tempo.slice(1)}${detalhes(a.evento.dados) ? `. ${detalhes(a.evento.dados)}` : '.'}</p><p class="menor">${a.fase === 'antes' ? `Vale olhar às ${hora(a.olhar)}.` : a.fase === 'durante' ? 'Já dá para olhar.' : 'Já passou do tempo mais comum. Vale olhar agora.'}</p></div>` : ''; };
 const lados = n => cru(`<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="13" width="22" height="22" rx="6" fill="#E3C68C" stroke="#24503F" stroke-width="1.5"/>${[[24, 5], [43, 24], [24, 43], [5, 24]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="${i < n ? '#24503F' : '#FFFFFF'}" stroke="#24503F" stroke-width="1.5"/>`).join('')}</svg>`);
 export function cartaoFornada(e, agora, f = fornadaAtual(e), curto = false) {
   if (!f) return h`<section class="cartao"><h2>Fornada atual</h2><p>Nenhum pão em andamento.${e.fornadas.length ? ' A última fornada está em Fornadas.' : ''}</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`;
@@ -93,13 +98,13 @@ export function cartaoFornada(e, agora, f = fornadaAtual(e), curto = false) {
   const cab = h`<header><div><h2 id="t-forn">${f.nome}</h2><p class="menor">Fornada #${f.id}${s.concluida ? '' : ', em andamento'}</p></div></header>
   <p class="etapa">${s.concluida ? 'Concluída' : s.etapa.nome}${s.lugar === 'geladeira' ? ', na geladeira' : ''}</p>
   <ol class="progresso" aria-label="Progresso da fornada">${ETAPAS.map((x, i) => { const c = s.concluida || i < s.i ? 'feito' : i === s.i ? 'agora' : ''; return h`<li class="${c}"><span class="so-leitor">${x.nome}: ${c === 'feito' ? 'etapa anterior' : c ? 'agora' : 'a fazer'}</span></li>`; })}</ol><p class="menor">Etapa ${s.i + 1} de ${ETAPAS.length}</p>`;
-  if (curto) return h`<section class="cartao" aria-labelledby="t-forn">${cab}<div class="fila">${bt('etapa', 'Registrar etapa')}<a class="bt leve" href="#/fornadas">Ver a ficha</a>${btFoto(f.id, 'leve')}</div></section>`;
-  return h`<section class="cartao" aria-labelledby="t-forn">${cab}
+  if (curto) return h`<section class="cartao" aria-labelledby="t-forn">${cab}${andamento(e, f, agora)}<div class="fila">${bt('etapa', 'Registrar etapa')}<a class="bt leve" href="#/fornadas">Ver a ficha</a>${btFoto(f.id, 'leve')}</div></section>`;
+  return h`<section class="cartao" aria-labelledby="t-forn">${cab}${andamento(e, f, agora)}
   <div class="dobras"><div class="conta"><div><strong>${s.rodadas} ${s.rodadas === 1 ? 'rodada' : 'rodadas'}</strong><span class="menor">de dobras no caderno</span></div>${s.i < 2 ? h`<div class="lados">${lados(s.movimentos)}<span class="menor"><b>${s.movimentos} de 4</b> movimentos na rodada atual</span></div>` : ''}</div>
   <p class="menor">Uma dobra é um movimento só. Uma rodada são quatro movimentos, um de cada lado da massa.</p></div>
   ${!f.ingredientes.length ? h`<p class="menor">Os ingredientes deste pão ainda não foram anotados.</p><div class="fila"><button type="button" class="bt" data-acao="ficha" ${cru(id(f.id))}>Anotar ingredientes</button></div>` : h`<table class="tabela"><caption>Ingredientes</caption><thead class="so-leitor"><tr><th scope="col">Ingrediente</th><th scope="col">Peso</th><th scope="col">Sobre a farinha</th></tr></thead><tbody>${f.ingredientes.map(i => h`<tr><th scope="row">${i.nome}</th><td>${num(i.g)} g</td><td>${far ? num(i.g / far * 100) + '%' : ''}</td></tr>`)}</tbody></table>
   <dl class="par"><dt>${termo('hidratacao', 'Hidratação')}</dt><dd>${hd ? num(hd.pct) + '%' : 'Não calculada'}<small>Contando a farinha e a água do levain</small></dd></dl>`}
-  ${s.notas.length ? h`<h3 class="folga">Observações</h3><ul class="notas">${s.notas.slice(-4).map(x => h`<li><b>${x.titulo}</b><br><span class="menor">${x.texto} (${quandoTexto(x, agora)})</span></li>`)}</ul>` : ''}
+  ${s.notas.length ? h`<h3 class="folga">Observações</h3><ul class="notas">${s.notas.slice(-4).map(x => h`<li><b>${x.titulo}</b><br><span class="menor">${[detalhes(x.dados), x.texto].filter(Boolean).join(' ')} (${quandoTexto(x, agora)})</span></li>`)}</ul>` : ''}
   ${s.concluida ? '' : h`<div class="proximo"><span class="menor">Próximo passo</span><b>${s.i === 1 && s.movimentos ? 'Completar a rodada de dobras' : s.etapa.proximo}</b><p>${s.etapa.detalhe}</p></div><div class="fila">${bt('etapa', 'Registrar etapa', 'forte')}</div>`}</section>`;
 }
 const botoesTarefa = (t, forte) => h`<div class="fila">${[['concluir', 'Concluir'], ['adiar', 'Adiar'], ['corrigir-tarefa', 'Corrigir']].map(([a, r], i) => h`<button type="button" class="bt ${i || !forte ? 'leve' : 'forte'}" data-acao="${a}" ${cru(id(t.id))} aria-label="${r}: ${t.titulo}">${r}</button>`)}</div>`;
@@ -134,17 +139,17 @@ export function hoje(e, agora, ui) {
   return h`<header class="topo"><div class="faixa" aria-hidden="true"></div><h1>${saudacao(agora)}${p.nome ? `, ${p.nome}` : ''}</h1>
   <p class="local"><span>${diaLongo(agora).replace('-feira', '')}</span>${p.cidade ? h`<span aria-hidden="true">·</span><span>${p.cidade}</span>` : ''}<span aria-hidden="true">·</span><button type="button" class="temp" data-acao="temperatura" aria-label="Temperatura da cozinha: ${num(p.temperatura)} graus. Editar">${num(p.temperatura)} °C${I.lapis}</button></p>
   <p class="estado">${mensagemDoDia(e, agora)}</p></header>
-  <div class="grade"><div class="coluna">${linhaDoDia(e, agora)}${cartaoAgora(e, agora, ui)}</div>
+  ${timers(e)}<div class="grade"><div class="coluna">${linhaDoDia(e, agora)}${cartaoAgora(e, agora, ui)}</div>
   <div class="coluna">${cartaoLevain(e, agora, true)}${cartaoFornada(e, agora, undefined, true)}
   <div><form class="caixa" id="conversar"><label for="mensagem">O que vamos fazer hoje?</label><textarea id="mensagem" maxlength="1200" enterkeyhint="send" placeholder="Terminei a última rodada de dobras." aria-describedby="dica">${ui.rascunho}</textarea>
   <div class="pe">${ui.podeDitar ? h`<button type="button" class="bt mic" data-acao="ditar" aria-pressed="${ui.ditando ? 'true' : 'false'}">${I.mic}${ui.ditando ? 'Parar' : 'Ditar'}</button>` : ''}<button class="bt forte">Enviar</button></div>
   <p class="dica" id="dica">${ui.ditando ? 'Ouvindo. O texto aparece acima e só vai quando você tocar em Enviar.' : `Sou uma assistente simples, sem inteligência artificial. Registro ações claras e pergunto na dúvida.${ui.podeDitar ? '' : ' Para ditar, use o microfone do teclado.'}`}</p></form>
-  <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', `Observar ${chamar(e.levain)}`)}${bt('calcular', 'Calcular alimentação')}</div>
+  <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', `Observar ${chamar(e.levain)}`)}${bt('calcular', 'Calcular alimentação')}${bt('timer', 'Novo timer')}</div>
   ${falas.length ? h`<section class="conversa" aria-labelledby="t-conv"><div class="cab"><h2 id="t-conv">Conversa</h2>${e.mensagens.length > falas.length || ui.tudo ? bt('tudo', ui.tudo ? 'Mostrar só a última' : 'Ver conversa inteira', 'leve') : ''}</div><ul class="falas">${falas.map(m => fala(m, e, agora, ui.falando))}</ul></section>` : ''}</div></div></div>${mais('mais-hoje', 'Adicionar um registro')}`;
 }
 
 /* ---------- Outras áreas ---------- */
-const VERSAO = 12; // acompanhe o número em sw.js
+const VERSAO = 13; // acompanhe o número em sw.js
 const pagina = (titulo, sub, ...c) => h`<div class="pagina"><header><h1>${titulo}</h1>${sub ? h`<p>${sub}</p>` : ''}</header>${c}</div>`;
 const vazia = (nome, texto, fase, extra = '') => h`<div class="pagina"><header><h1>${nome}</h1></header><section class="vazio"><div class="faixa" aria-hidden="true"></div><div class="dentro"><p class="etq">Em preparo, para a fase ${fase}</p><p>${texto}</p>${extra}</div></section></div>`;
 const dominio = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -156,19 +161,25 @@ function descobertas(e, a, ui) {
   ${l.length ? h`<ul class="links">${l.map(x => h`<li class="cartao"><p class="assunto">${x.assunto}</p><h2><a href="${/^https?:/i.test(x.url) ? x.url : '#'}" target="_blank" rel="noopener noreferrer">${x.nome}<span class="so-leitor"> (abre em outra janela)</span></a></h2><p class="menor">${rede(x.url) || dominio(x.url)}</p>${x.motivo ? h`<p class="motivo"><span class="menor">Por que guardei:</span> ${x.motivo}</p>` : ''}${x.receita ? h`<details class="receita"><summary>Ver receita ou anotações</summary><p>${x.receita}</p></details>` : ''}<div class="fila"><button type="button" class="bt leve" data-acao="link" ${cru(id(x.id))} aria-label="Editar: ${x.nome}">Editar</button><button type="button" class="bt leve" data-acao="apagar-link" ${cru(id(x.id))} aria-label="Apagar: ${x.nome}">Apagar</button></div></li>`)}</ul>` : h`<p>Nenhum link guardado. Copie o endereço de um site ou post, toque em "Guardar um link" e cole.</p>`}
   <p class="menor folga">O aplicativo guarda o endereço e o que você anotar. Ele ainda não lê o conteúdo dos links nem pesquisa na internet.</p>`);
 }
+function tutoriais(e) {
+  const l = [...(e.tutoriais || [])].reverse();
+  return pagina('Tutoriais', 'O que você aprendeu com os seus pães, para não esquecer.', h`<div class="fila folga">${bt('tutorial', 'Novo tutorial', 'forte')}</div>
+  ${l.length ? h`<ul class="links">${l.map(t => h`<li class="cartao"><p class="assunto">${t.tema}</p><h2>${t.titulo}</h2>${t.texto ? h`<details class="receita"><summary>Ler</summary><p>${t.texto}</p></details>` : ''}${t.links?.length ? h`<ul class="notas">${t.links.map(u => h`<li><a href="${/^https?:/i.test(u) ? u : '#'}" target="_blank" rel="noopener noreferrer">${rede(u) || dominio(u)}<span class="so-leitor"> (abre em outra janela)</span></a></li>`)}</ul>` : ''}<div class="fila">${bt('tutorial', 'Editar', 'leve', id(t.id))}${bt('apagar-tutorial', 'Apagar', 'leve', id(t.id))}</div></li>`)}</ul>` : h`<p>Nada guardado ainda. Quando aprender algo, como um jeito de modelar que deu certo, escreva aqui e cole o vídeo que ajudou.</p>`}`);
+}
 function marca(e) {
   const l = e.levain, baixar = (n, t, tipo) => h`<button type="button" class="bt leve" data-acao="peca" data-id="${n}" data-tipo="${tipo}" aria-label="Salvar ${t} em ${tipo.toUpperCase()}">${tipo.toUpperCase()}</button>`;
   return pagina('Identidade visual', 'As peças do Ateliê, para salvar, imprimir e colar nos potes.', h`<section class="folga"><h2>Cartãozinho de presente</h2>${l?.nome ? h`<p class="menor">Frente e verso, 9 x 13 cm, com o nome que está em Meu levain.</p>
   <div class="cartaozinhos">${[['frente', 'Frente do cartão'], ['verso', 'Verso do cartão']].map(([k, t]) => h`<figure><img data-cartao="${k}" width="1360" height="1964" alt="${t}, com o nome ${l.nome}"><button type="button" class="bt" data-acao="cartao" data-id="${k}">Salvar ${k}</button></figure>`)}</div>` : h`<div class="convite"><p>O cartão leva o nome do seu levain. Dê um nome primeiro e ele aparece aqui.</p>${bt(l ? 'batizar' : 'mais-levain', l ? 'Dar um nome' : 'Adicionar meu levain', 'forte')}</div>`}</section>
+  <section class="folga"><h2>Etiquetinha</h2><p class="menor">Quadrada, 6 x 6 cm, para mandar junto com o pão ou pelo celular.</p><div class="cartaozinhos">${[['amor', 'Feito com amor'], ['amor-levain', 'Feito com amor e levain']].map(([k, t]) => h`<figure><img data-etiqueta="${k}" width="1080" height="1080" alt="Etiqueta: ${t}"><button type="button" class="bt" data-acao="etiqueta" data-id="${k}" aria-label="Salvar etiqueta: ${t}">Salvar</button></figure>`)}</div></section>
   <p class="menor folga">PNG serve para quase tudo. SVG é para gráfica, porque aumenta sem perder qualidade.</p>
   ${PECAS.map(([t, d, ps]) => h`<section class="folga"><h2>${t}</h2>${d ? h`<p class="menor">${d}</p>` : ''}<ul class="pecas">${ps.map(([n, r, f]) => h`<li><div class="quadro ${f || ''}">${f === 'cheio' ? h`<div style="background-image:url(img/marca/${n}.svg)"></div>` : h`<img src="img/marca/${n}.svg" alt="" loading="lazy">`}</div><b>${r}</b><div class="fila">${baixar(n, r, 'png')}${baixar(n, r, 'svg')}</div></li>`)}</ul></section>`)}
   <section class="folga"><h2>Cores</h2><p class="menor">Toque para copiar o código.</p><div class="cores">${CORES.map(([c, n, claro]) => h`<button type="button" data-acao="cor" data-id="${c}" style="background:${c};color:${claro ? '#FBF7EE' : '#2B2521'}">${n}<small>${c}</small></button>`)}</div></section>
   <section class="folga"><h2>Letras</h2><p class="amostra">Newsreader, para títulos e nomes.</p><p>Instrument Sans, para textos e instruções.</p></section>`);
 }
 export const telas = {
-  hoje, descobertas, marca,
-  levain: (e, a) => pagina('Meu levain', '', h`<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Histórico</h2>${e.eventos.some(x => x.sujeito === 'levain') ? porDia(e.eventos.filter(x => x.sujeito === 'levain'), a, e) : h`<p>Nenhum registro ainda.</p>`}</section></div>${mais('mais-levain', e.levain ? 'Adicionar em Meu levain' : 'Adicionar meu levain')}`),
-  fornadas: (e, a) => pagina('Fornadas', 'Cada pão tem sua ficha, suas fotos e seu diário. O passo a passo guiado chega na fase 4.', h`${e.fornadas.length ? [...e.fornadas].reverse().map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Diário deste pão</h2><div class="fila"><button type="button" class="bt" data-acao="diario" ${cru(id(f.id))}>Escrever no diário</button></div>${porDia(e.eventos.filter(x => x.fornadaId === f.id), a)}</section></div>`) : h`<section class="cartao"><p>Nenhum pão no caderno ainda. Adicione o que você está fazendo agora, mesmo que já tenha começado.</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`}${mais('mais-fornada', 'Adicionar em Fornadas')}`),
+  hoje, descobertas, marca, tutoriais,
+  levain: (e, a) => pagina('Meu levain', '', h`${timers(e)}<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Histórico</h2>${e.eventos.some(x => x.sujeito === 'levain') ? porDia(e.eventos.filter(x => x.sujeito === 'levain'), a, e) : h`<p>Nenhum registro ainda.</p>`}</section></div>${mais('mais-levain', e.levain ? 'Adicionar em Meu levain' : 'Adicionar meu levain')}`),
+  fornadas: (e, a) => pagina('Fornadas', 'Cada pão tem sua ficha, suas fotos e seu diário. O passo a passo guiado chega na fase 4.', h`${timers(e)}${e.fornadas.length ? [...e.fornadas].reverse().map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Diário deste pão</h2><div class="fila"><button type="button" class="bt" data-acao="diario" ${cru(id(f.id))}>Escrever no diário</button></div>${porDia(e.eventos.filter(x => x.fornadaId === f.id), a)}</section></div>`) : h`<section class="cartao"><p>Nenhum pão no caderno ainda. Adicione o que você está fazendo agora, mesmo que já tenha começado.</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`}${mais('mais-fornada', 'Adicionar em Fornadas')}`),
   registros: (e, a) => pagina('Todos os registros', 'Corrigir ou anular nunca apaga: a versão anterior continua guardada.', e.eventos.length ? porDia(e.eventos, a, e) : h`<p>Nenhum registro ainda.</p>`),
   receitas: () => vazia('Receitas', 'Aqui vão ficar suas receitas, com a original preservada e uma versão para cada adaptação. Também terá ideias para usar o descarte do levain.', 3, h`<a class="bt" href="#/fornadas">Ver os ingredientes do pão atual</a>`),
   calculadoras: () => pagina('Calculadoras', '', h`<div class="grade"><section class="cartao"><h2>Alimentação do levain</h2><p>Diga quanto levain fica no pote e a ${termo('proporcao', 'proporção')}. Eu calculo a farinha e a água.</p><div class="fila">${bt('calcular', 'Calcular alimentação', 'forte')}</div></section><section><p class="etq">Em preparo, para a fase 3</p><p>Hidratação da massa e ajuste da receita para mais ou menos pães.</p></section></div><section class="folga"><h2>Termos</h2><p class="menor">Toque para ver uma explicação curta.</p><div class="fila folga">${Object.entries(TERMOS).map(([k, x]) => h`<button type="button" class="bt" data-acao="termo" data-id="${k}">${x.nome}</button>`)}</div></section>`),

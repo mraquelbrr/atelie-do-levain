@@ -41,8 +41,8 @@ const letra = (x, estilo, pt, fam, cor) => { x.font = `${estilo} ${pt * 96 / 72}
 const largura = (x, t) => x.measureText(t).width * MM;
 const escrever = (x, t, a, b) => { x.save(); x.translate(a, b); x.scale(MM, MM); x.fillText(t, 0, 0); x.restore(); };
 function coracao(x, cx, cy, t) { x.save(); x.translate(cx, cy); x.scale(t / 13, t / 13); x.fillStyle = ROSADO; x.fill(new Path2D(CORACAO)); x.restore(); }
-function renda(x, w, h, r = 3.4) {
-  const X = (90 - w) / 2, Y = (130 - h) / 2, nx = Math.round((w - 2 * r) / (r * 1.7)), ny = Math.round((h - 2 * r) / (r * 1.7)), p = [];
+function renda(x, w, h, r = 3.4, W = 90, H = 130) {
+  const X = (W - w) / 2, Y = (H - h) / 2, nx = Math.round((w - 2 * r) / (r * 1.7)), ny = Math.round((h - 2 * r) / (r * 1.7)), p = [];
   for (let i = 0; i <= nx; i++) { const a = X + r + (w - 2 * r) * i / nx; p.push([a, Y + r], [a, Y + h - r]); }
   for (let i = 1; i < ny; i++) { const b = Y + r + (h - 2 * r) * i / ny; p.push([X + r, b], [X + w - r, b]); }
   for (const [m, cor] of [[.3, RENDA], [0, '#FFFFFF']]) { x.fillStyle = cor; for (const [a, b] of p) { x.beginPath(); x.arc(a, b, r + m, 0, 7); x.fill(); } }
@@ -54,10 +54,10 @@ function linhas(x, t, larg) {
   const l = ['']; for (const p of t.split(' ')) { const n = l.length - 1, j = l[n] ? l[n] + ' ' + p : p; if (l[n] && largura(x, j) > larg) l.push(p); else l[n] = j; }
   return l;
 }
-async function fundo() {
+async function fundo(W = 90, H = 130, px = [1360, 1964]) {
   const cor = '#C3CDB2', s = trocar(await lerSvg('estampa-clara'), { '#FBF7EE': CREME, '#24503F': cor }).replace('</svg>', [32, 92].map(y => `<path transform="translate(60 ${y}) scale(.75)" fill="#EBBFAF" d="${CORACAO}"/>`).join('') + '</svg>');
-  const [c, x] = tela(1360, 1964), im = await imagem(s, 453, 453); x.scale(K, K);
-  for (let i = 0; i < 90; i += 30) for (let j = -10; j < 130; j += 30) x.drawImage(im, i, j, 30.05, 30.05);
+  const [c, x] = tela(...px), im = await imagem(s, 453, 453); x.scale(px[0] / W, px[0] / W);
+  for (let i = 0; i < W; i += 30) for (let j = -10; j < H; j += 30) x.drawImage(im, i, j, 30.05, 30.05);
   x.textBaseline = 'alphabetic'; return [c, x];
 }
 /** Desenha frente e verso com o nome guardado no aparelho. */
@@ -92,3 +92,18 @@ export async function mostrarCartao(raiz, l) {
   catch (x) { console.error(x); ims.forEach(i => { i.alt = 'Não consegui montar o cartão agora. Abra esta tela de novo com internet.'; }); }
 }
 export const baixarCartao = async lado => entregar((await guardado.pronto)[lado], `cartaozinho-${lado}.png`);
+
+/* ---------- Etiquetinha quadrada, 6 x 6 cm ---------- */
+async function etiqueta(tipo) {
+  await Promise.all(['italic 500 40px Newsreader', 'italic 600 40px Newsreader'].map(f => document.fonts.load(f, 'Aã').catch(() => {})));
+  const [c, x] = await fundo(60, 60, [1080, 1080]); renda(x, 50, 50, 2.6, 60, 60); x.textAlign = 'center';
+  letra(x, 'italic 500', 15, SERIFA, MARROM); escrever(x, 'feito com', 30, 22.5);
+  letra(x, 'italic 600', 34, SERIFA, BARRO); escrever(x, 'amor', 30, 33.5);
+  if (tipo === 'amor') coracao(x, 30, 42, 6); else { letra(x, 'italic 500', 15, SERIFA, MARROM); escrever(x, 'e levain', 30, 41.5); coracao(x, 30, 47.4, 3.6); }
+  return png(c);
+}
+const etiquetas = {}, pegar = t => etiquetas[t] ||= etiqueta(t).catch(x => { delete etiquetas[t]; throw x; });
+export function mostrarEtiquetas(raiz) {
+  raiz.querySelectorAll('img[data-etiqueta]:not([src])').forEach(async i => { try { const u = URL.createObjectURL(await pegar(i.dataset.etiqueta)); i.onload = () => URL.revokeObjectURL(u); i.src = u; } catch (x) { console.error(x); } });
+}
+export const baixarEtiqueta = async t => entregar(await pegar(t), `feito-com-${t}.png`);

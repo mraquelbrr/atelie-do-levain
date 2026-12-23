@@ -278,3 +278,30 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .cores button { min-height: 76px; padding: 12px; border: 1px solid var(--linha); border-radius: 12px; text-align: left; font-weight: 600; }
 .cores small { display: block; font-size: .875rem; font-weight: 400; }
 .amostra { margin-top: 10px; font: 600 1.5rem/1.3 var(--serifa); color: var(--verde); }
+
+/* Registrar, resposta do app e timers */
+.fichas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ficha { position: relative; }
+.ficha input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.ficha span { display: flex; align-items: center; min-height: 46px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 999px; background: var(--cartao); }
+.ficha input:checked + span { background: var(--verde); border-color: var(--verde); color: var(--fundo); font-weight: 600; }
+.ficha input:focus-visible + span { outline: 3px solid var(--terra); outline-offset: 2px; }
+.passo small { display: block; font-size: .875rem; font-weight: 400; color: var(--suave); }
+.troca .bt[aria-pressed="true"] { background: var(--verde); border-color: var(--verde); color: var(--fundo); }
+.outras details { border-top: 1px solid var(--linha); }
+.outras summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--verde); }
+.outras summary::after { content: '+'; margin-left: auto; font-size: 1.25rem; }
+.outras details[open] summary::after { content: '\2212'; }
+.outras details .escolhas { padding-bottom: 14px; }
+.proprio { display: grid; gap: 10px; }
+.retorno { display: flex; align-items: center; gap: 16px; }
+.retorno svg { width: 74px; height: auto; flex: none; }
+.devolutiva { font: 500 1.25rem/1.45 var(--serifa); color: var(--verde); }
+.timer-novo { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--palha) 30%, var(--fundo)); }
+.timers { display: grid; gap: 10px; margin: 14px 0; }
+.timer { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 14px; padding: 14px 16px; border-radius: 14px; background: var(--verde); color: var(--fundo); }
+.timer .menor, .timer .bt { color: var(--fundo); }
+.timer strong { font: 600 1.875rem/1 var(--serifa); font-variant-numeric: tabular-nums; }
+.timer .bt { justify-self: start; margin-left: -8px; }
+.timer.acabou { background: var(--terra); }
+.andamento { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--palha) 30%, var(--fundo)); }

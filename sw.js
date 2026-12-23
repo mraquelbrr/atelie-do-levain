@@ -1,7 +1,7 @@
 // Deixa o app abrir sem internet. Busca a versão nova primeiro e usa a guardada se faltar conexão.
 // Os dados pessoais (pasta dados/) nunca entram neste armazenamento.
-const CAIXA = 'atelie-v12', FONTES = 'atelie-fontes-v1';
-const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'css/estilo.css', 'js/app.js', 'js/telas.js', 'js/folhas.js', 'js/dados.js', 'js/fotos.js', 'js/regras.js', 'js/interprete.js', 'js/termos.js', 'js/util.js', 'js/desenhos.js', 'js/marca.js', 'img/espigas.svg', 'img/icone-180.png', 'img/icone-192.png', 'img/icone-512.png',
+const CAIXA = 'atelie-v13', FONTES = 'atelie-fontes-v1';
+const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'css/estilo.css', 'js/app.js', 'js/telas.js', 'js/folhas.js', 'js/dados.js', 'js/fotos.js', 'js/regras.js', 'js/interprete.js', 'js/termos.js', 'js/util.js', 'js/desenhos.js', 'js/marca.js', 'js/passos.js', 'js/som.js', 'img/espigas.svg', 'img/icone-180.png', 'img/icone-192.png', 'img/icone-512.png',
   ...['assinatura-claro', 'assinatura-escuro', 'assinatura-terracota', 'assinatura-verde', 'carimbo-claro', 'carimbo-escuro', 'carimbo-terracota', 'carimbo-verde', 'estampa-clara', 'estampa-palha', 'estampa-verde', 'monograma', 'pote-com-fome', 'pote-crescendo', 'pote-no-pico', 'pote-recem-alimentado', 'pote-tranquilo', 'selo-palha', 'selo-pao', 'selo-terracota', 'selo-verde'].map(n => `img/marca/${n}.svg`)];
 
 // Guarda as fontes já na primeira visita. Se falhar, o app abre com as fontes do aparelho.
