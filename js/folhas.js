@@ -124,6 +124,7 @@ export function alimentar() {
     }, f => { const d = new FormData(f), p = proporcao({ levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }); f.querySelector('[data-prop]').textContent = p ? `Proporção ${p} (levain, farinha, água).` : 'Se não souber algum peso, deixe em branco.'; });
 }
 
+export const maisHoje = dizer => { const e = estado(), f = fornadaAtual(e); menu('Adicionar', [...(e.levain ? [['Alimentação do levain', alimentar], ['Observação do levain', () => observar()], ['Foto do levain', () => foto('levain')]] : [['Meu levain', perfilLevain]]), ...(f ? [['Etapa do pão', () => etapa(dizer)], ['Anotação no diário do pão', () => diario(f.id)], ['Foto do pão', () => foto(f.id)]] : [['Um pão', () => fichaFornada()]])]); };
 export function maisFornada(dizer) {
   const f = fornadaAtual(estado());
   return !f ? fichaFornada() : menu(`Adicionar em ${f.nome}`, [['Registrar uma etapa', () => etapa(dizer)], ['Escrever no diário', () => diario(f.id)], ['Adicionar foto', () => foto(f.id)], ['Editar nome e ingredientes', () => fichaFornada(f.id)], ['Adicionar outro pão', () => fichaFornada()]]);

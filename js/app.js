@@ -90,7 +90,7 @@ const acoes = {
   escolher: async b => { const n = estado().mensagens.length; await mudar(e => escolher(e, b.dataset.id, +b.dataset.i)); depoisDeResponder(n); },
   etapa: () => F.etapa(pelaFolha), observar: () => F.observar(), calcular: F.calcular, temperatura: F.temperatura,
   sos: () => F.sos(estado().levain && F.observar), termo: b => F.termo(b.dataset.id), passos: () => { ui.passos = !ui.passos; desenhar(); },
-  'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(pelaFolha), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
+  'mais-hoje': () => F.maisHoje(pelaFolha), 'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(pelaFolha), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
   foto: b => F.foto(b.dataset.id), 'ver-foto': b => F.verFoto(b.dataset.id),
   link: b => F.link(b.dataset.id), 'apagar-link': b => F.apagarLink(b.dataset.id, () => avisar('Link apagado.')), assunto: b => { ui.assunto = b.dataset.assunto; desenhar(); }, ditar, ouvir: b => ouvir(b.dataset.id), tudo: () => { ui.tudo = !ui.tudo; desenhar(); },
   corrigir: b => F.corrigirRegistro(b.dataset.id), anular: async b => { await F.anular(b.dataset.id); avisar('Registro anulado. Ele continua no histórico.'); }, restaurar: b => F.anular(b.dataset.id, false),
@@ -129,4 +129,11 @@ try {
 } catch (x) {
   console.error(x); main.innerHTML = '<h1>Não consegui abrir o caderno</h1><p>Este navegador pode estar em modo privado ou sem espaço. Seus dados não foram alterados. Feche outras abas do aplicativo e tente de novo.</p>';
 }
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(x => console.warn('Sem modo offline:', x));
+/* Atualização: procura ao abrir e ao voltar para o app. Só recarrega quando ninguém está escrevendo. */
+if ('serviceWorker' in navigator && isSecureContext) {
+  const sw = navigator.serviceWorker; let tinha = !!sw.controller, nova = false;
+  const trocar = () => { if (nova && !$('folha').open && !ui.ditando && rota() !== 'ajustes' && !document.activeElement?.matches('input, textarea, select')) location.reload(); };
+  sw.addEventListener('controllerchange', () => { if (tinha) { nova = true; trocar(); } tinha = true; });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); trocar(); }), x => console.warn('Sem modo offline:', x));
+  addEventListener('hashchange', trocar);
+}

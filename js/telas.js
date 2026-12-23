@@ -2,7 +2,7 @@
 import { h, cru, hora, dia, diaLongo, diaCurto, diaRelativo, data, iso, quandoTexto, num, rede } from './util.js';
 import { ETAPAS, ativos, ordenar, fornada, fornadaAtual, hidratacao, levain, nivelTexto, proporcao, tarefas, horaTarefa, passos, saudacao, mensagemDoDia } from './regras.js';
 import { TERMOS } from './termos.js';
-import { CARIMBO, RAMO } from './desenhos.js';
+import { CARIMBO, RAMO, desenharPote } from './desenhos.js';
 
 const ic = d => cru(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`);
 export const I = {
@@ -56,8 +56,8 @@ function porDia(l, agora) {
 
 /* ---------- Hoje ---------- */
 function pote(L) {
-  const d = L.nivel?.dados, alt = !d ? 0 : d.nivel === 'dobrou' ? 30 : d.nivel === 'cresceu' ? Math.min(34, (d.pct || 35) * .3) : d.nivel === 'baixou' ? 9 : 0, y = 66 - alt;
-  return cru(`<svg viewBox="0 0 78 104" aria-hidden="true"><path d="M12 ${y}h54v${90 - y}a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6z" fill="#E3C68C"/>${d?.bolhas || alt ? `<g fill="none" stroke="#9C3D22" stroke-width="1.5"><circle cx="26" cy="84" r="3"/><circle cx="42" cy="78" r="4"/><circle cx="54" cy="86" r="2.5"/></g>` : ''}<path d="M12 22h54v68a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6z" fill="none" stroke="#24503F" stroke-width="2.5"/><rect x="8" y="10" width="62" height="12" rx="3" fill="#24503F"/><path d="M6 66h66" stroke="#9C3D22" stroke-width="2.5" stroke-dasharray="5 3"/></svg>`);
+  const d = L.nivel?.dados, alt = !d ? 0 : d.nivel === 'dobrou' ? 32 : d.nivel === 'cresceu' ? Math.min(38, (d.pct || 45) * .32) : d.nivel === 'baixou' ? 9 : 0;
+  return cru(desenharPote(L.status, alt, !!d?.bolhas));
 }
 const avisoMofo = bt('sos', 'Vi mofo ou cor estranha', 'leve mofo');
 export function cartaoLevain(e, agora, curto = false) {
@@ -132,10 +132,11 @@ export function hoje(e, agora, ui) {
   <div class="pe">${ui.podeDitar ? h`<button type="button" class="bt mic" data-acao="ditar" aria-pressed="${ui.ditando ? 'true' : 'false'}">${I.mic}${ui.ditando ? 'Parar' : 'Ditar'}</button>` : ''}<button class="bt forte">Enviar</button></div>
   <p class="dica" id="dica">${ui.ditando ? 'Ouvindo. O texto aparece acima e só vai quando você tocar em Enviar.' : `Sou uma assistente simples, sem inteligência artificial. Registro ações claras e pergunto na dúvida.${ui.podeDitar ? '' : ' Para ditar, use o microfone do teclado.'}`}</p></form>
   <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', 'Observar o levain')}${bt('calcular', 'Calcular alimentação')}</div>
-  ${falas.length ? h`<section class="conversa" aria-labelledby="t-conv"><div class="cab"><h2 id="t-conv">Conversa</h2>${e.mensagens.length > falas.length || ui.tudo ? bt('tudo', ui.tudo ? 'Mostrar só a última' : 'Ver conversa inteira', 'leve') : ''}</div><ul class="falas">${falas.map(m => fala(m, e, agora, ui.falando))}</ul></section>` : ''}</div></div></div>`;
+  ${falas.length ? h`<section class="conversa" aria-labelledby="t-conv"><div class="cab"><h2 id="t-conv">Conversa</h2>${e.mensagens.length > falas.length || ui.tudo ? bt('tudo', ui.tudo ? 'Mostrar só a última' : 'Ver conversa inteira', 'leve') : ''}</div><ul class="falas">${falas.map(m => fala(m, e, agora, ui.falando))}</ul></section>` : ''}</div></div></div>${mais('mais-hoje', 'Adicionar um registro')}`;
 }
 
 /* ---------- Outras áreas ---------- */
+const VERSAO = 8; // acompanhe o número em sw.js
 const pagina = (titulo, sub, ...c) => h`<div class="pagina"><header><h1>${titulo}</h1>${sub ? h`<p>${sub}</p>` : ''}</header>${c}</div>`;
 const vazia = (nome, texto, fase, extra = '') => h`<div class="pagina"><header><h1>${nome}</h1></header><section class="vazio"><div class="faixa" aria-hidden="true"></div><div class="dentro"><p class="etq">Em preparo, para a fase ${fase}</p><p>${texto}</p>${extra}</div></section></div>`;
 const dominio = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -157,6 +158,6 @@ export const telas = {
   diario: () => vazia('Diário', 'O diário vai contar a história dos seus pães: crosta, miolo, volume, sabor e o que você aprendeu com cada um.', 4, h`<a class="bt" href="#/registros">Ver os registros de agora</a>`),
   mais: () => pagina('Mais', '', h`<ul class="lista-mais">${[...AREAS.slice(4), ['ajustes', 'Ajustes']].map(([r, n]) => h`<li><a href="#/${r}">${I[r]}${n}</a></li>`)}</ul>`),
   ajustes: (e, a, ui) => pagina('Ajustes', '', h`<div class="grade"><form class="cartao pilha" id="perfil" novalidate><h2>Seu ateliê</h2><label class="campo"><span>Nome</span><input name="nome" value="${e.perfil.nome}" maxlength="40" autocomplete="off"></label><label class="campo"><span>Cidade</span><input name="cidade" value="${e.perfil.cidade}" maxlength="60" autocomplete="off"></label><label class="campo curto"><span>Temperatura da cozinha, em °C</span><input name="temperatura" inputmode="decimal" value="${num(e.perfil.temperatura)}" autocomplete="off"></label><p class="erro" role="alert" hidden></p><button class="bt forte">Guardar</button></form>
-  <section class="cartao pilha"><h2>Cópia dos dados</h2><p>Tudo fica só neste navegador, sem sincronizar com outros aparelhos. Exporte de vez em quando: se os dados do navegador forem limpos, a cópia traz o caderno de volta.</p><div class="fila">${bt('exportar', 'Exportar cópia', 'forte')}${bt('importar', 'Importar cópia')}</div>${ui.temAnterior ? h`<div><p class="menor">Há um caderno guardado de antes da última importação.</p>${bt('voltar-importacao', 'Voltar ao caderno anterior')}</div>` : ''}</section></div>`),
+  <section class="cartao pilha"><h2>Cópia dos dados</h2><p>Tudo fica só neste navegador, sem sincronizar com outros aparelhos. Exporte de vez em quando: se os dados do navegador forem limpos, a cópia traz o caderno de volta.</p><div class="fila">${bt('exportar', 'Exportar cópia', 'forte')}${bt('importar', 'Importar cópia')}</div>${ui.temAnterior ? h`<div><p class="menor">Há um caderno guardado de antes da última importação.</p>${bt('voltar-importacao', 'Voltar ao caderno anterior')}</div>` : ''}</section></div><p class="menor folga">Versão ${VERSAO} do aplicativo. Ele procura a versão nova quando você o abre com internet.</p>`),
 };
 export const boasVindas = () => h`<div class="boas"><div class="selo">${cru(CARIMBO)}</div><h1>Ateliê do Levain</h1><p>Este caderno está vazio. Traga uma cópia que você exportou ou comece em branco.</p><div class="fila">${bt('importar', 'Importar cópia', 'forte')}</div><form id="comecar" class="pilha"><label class="campo"><span>Seu nome</span><input name="nome" maxlength="40" required autocomplete="off"></label><button class="bt">Começar em branco</button></form></div>`;
