@@ -2,6 +2,7 @@
 import { h, cru, hora, dia, diaLongo, diaCurto, diaRelativo, data, iso, quandoTexto, num, rede, duracao } from './util.js';
 import { ETAPAS, ativos, ordenar, fornada, fornadaAtual, hidratacao, levain, chamar, noGenero, LUGARES, lugarEm, nivelTexto, proporcao, tarefas, horaTarefa, passos, saudacao, mensagemDoDia } from './regras.js';
 import { TERMOS } from './termos.js';
+import { PECAS, CORES } from './marca.js';
 import { CARIMBO, RAMO, desenharPote } from './desenhos.js';
 
 const ic = d => cru(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`);
@@ -15,17 +16,18 @@ export const I = {
   descobertas: ic('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
   mais: ic('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'),
   ajustes: ic('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+  marca: ic('<circle cx="12" cy="12" r="9"/><path d="M12 17V7M12 10.5q2.500-.5 3.500-3M12 10.5q-2.500-.5-3.500-3M12 14.500q2.500-.5 3.500-3M12 14.500q-2.500-.5-3.500-3"/>'),
   mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   lapis: ic('<path d="M4 20l1-4L16 5l3 3L8 19z"/>'),
 };
-export const AREAS = [['hoje', 'Hoje'], ['levain', 'Meu levain'], ['fornadas', 'Fornadas'], ['receitas', 'Receitas'], ['calculadoras', 'Calculadoras'], ['diario', 'Diário'], ['descobertas', 'Descobertas']];
+export const AREAS = [['hoje', 'Hoje'], ['levain', 'Meu levain'], ['fornadas', 'Fornadas'], ['receitas', 'Receitas'], ['calculadoras', 'Calculadoras'], ['diario', 'Diário'], ['descobertas', 'Descobertas'], ['marca', 'Identidade visual']];
 const bt = (acao, rotulo, classe = '', extra = '') => h`<button type="button" class="bt ${classe}" data-acao="${acao}" ${cru(extra)}>${rotulo}</button>`;
 const termo = (k, rotulo) => h`<button type="button" class="termo" data-acao="termo" data-id="${k}" aria-label="${rotulo}: ver o que é">${rotulo}</button>`;
 const id = x => `data-id="${String(x).replace(/[^\w-]/g, '')}"`;
 
 export function menus(rota) {
   const at = r => rota === r || (r === 'hoje' && rota === 'registros') ? cru('aria-current="page"') : '';
-  const emMais = ['mais', 'calculadoras', 'diario', 'descobertas', 'ajustes'].includes(rota);
+  const emMais = ['mais', 'calculadoras', 'diario', 'descobertas', 'marca', 'ajustes'].includes(rota);
   return {
     lateral: h`<div class="marca">${cru(RAMO)}<span>Ateliê do Levain</span></div>${AREAS.map(([r, n]) => h`<a class="item" href="#/${r}" ${at(r)}>${I[r]}${n}</a>`)}<a class="item fim" href="#/ajustes" ${at('ajustes')}>${I.ajustes}Ajustes</a>`,
     inferior: h`${AREAS.slice(0, 4).map(([r, n]) => h`<a href="#/${r}" ${at(r)}>${I[r]}<span>${n}</span></a>`)}<a href="#/mais" ${emMais ? cru('aria-current="page"') : ''}>${I.mais}Mais</a>`,
@@ -142,7 +144,7 @@ export function hoje(e, agora, ui) {
 }
 
 /* ---------- Outras áreas ---------- */
-const VERSAO = 11; // acompanhe o número em sw.js
+const VERSAO = 12; // acompanhe o número em sw.js
 const pagina = (titulo, sub, ...c) => h`<div class="pagina"><header><h1>${titulo}</h1>${sub ? h`<p>${sub}</p>` : ''}</header>${c}</div>`;
 const vazia = (nome, texto, fase, extra = '') => h`<div class="pagina"><header><h1>${nome}</h1></header><section class="vazio"><div class="faixa" aria-hidden="true"></div><div class="dentro"><p class="etq">Em preparo, para a fase ${fase}</p><p>${texto}</p>${extra}</div></section></div>`;
 const dominio = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -154,8 +156,17 @@ function descobertas(e, a, ui) {
   ${l.length ? h`<ul class="links">${l.map(x => h`<li class="cartao"><p class="assunto">${x.assunto}</p><h2><a href="${/^https?:/i.test(x.url) ? x.url : '#'}" target="_blank" rel="noopener noreferrer">${x.nome}<span class="so-leitor"> (abre em outra janela)</span></a></h2><p class="menor">${rede(x.url) || dominio(x.url)}</p>${x.motivo ? h`<p class="motivo"><span class="menor">Por que guardei:</span> ${x.motivo}</p>` : ''}${x.receita ? h`<details class="receita"><summary>Ver receita ou anotações</summary><p>${x.receita}</p></details>` : ''}<div class="fila"><button type="button" class="bt leve" data-acao="link" ${cru(id(x.id))} aria-label="Editar: ${x.nome}">Editar</button><button type="button" class="bt leve" data-acao="apagar-link" ${cru(id(x.id))} aria-label="Apagar: ${x.nome}">Apagar</button></div></li>`)}</ul>` : h`<p>Nenhum link guardado. Copie o endereço de um site ou post, toque em "Guardar um link" e cole.</p>`}
   <p class="menor folga">O aplicativo guarda o endereço e o que você anotar. Ele ainda não lê o conteúdo dos links nem pesquisa na internet.</p>`);
 }
+function marca(e) {
+  const l = e.levain, baixar = (n, t, tipo) => h`<button type="button" class="bt leve" data-acao="peca" data-id="${n}" data-tipo="${tipo}" aria-label="Salvar ${t} em ${tipo.toUpperCase()}">${tipo.toUpperCase()}</button>`;
+  return pagina('Identidade visual', 'As peças do Ateliê, para salvar, imprimir e colar nos potes.', h`<section class="folga"><h2>Cartãozinho de presente</h2>${l?.nome ? h`<p class="menor">Frente e verso, 9 x 13 cm, com o nome que está em Meu levain.</p>
+  <div class="cartaozinhos">${[['frente', 'Frente do cartão'], ['verso', 'Verso do cartão']].map(([k, t]) => h`<figure><img data-cartao="${k}" width="1360" height="1964" alt="${t}, com o nome ${l.nome}"><button type="button" class="bt" data-acao="cartao" data-id="${k}">Salvar ${k}</button></figure>`)}</div>` : h`<div class="convite"><p>O cartão leva o nome do seu levain. Dê um nome primeiro e ele aparece aqui.</p>${bt(l ? 'batizar' : 'mais-levain', l ? 'Dar um nome' : 'Adicionar meu levain', 'forte')}</div>`}</section>
+  <p class="menor folga">PNG serve para quase tudo. SVG é para gráfica, porque aumenta sem perder qualidade.</p>
+  ${PECAS.map(([t, d, ps]) => h`<section class="folga"><h2>${t}</h2>${d ? h`<p class="menor">${d}</p>` : ''}<ul class="pecas">${ps.map(([n, r, f]) => h`<li><div class="quadro ${f || ''}">${f === 'cheio' ? h`<div style="background-image:url(img/marca/${n}.svg)"></div>` : h`<img src="img/marca/${n}.svg" alt="" loading="lazy">`}</div><b>${r}</b><div class="fila">${baixar(n, r, 'png')}${baixar(n, r, 'svg')}</div></li>`)}</ul></section>`)}
+  <section class="folga"><h2>Cores</h2><p class="menor">Toque para copiar o código.</p><div class="cores">${CORES.map(([c, n, claro]) => h`<button type="button" data-acao="cor" data-id="${c}" style="background:${c};color:${claro ? '#FBF7EE' : '#2B2521'}">${n}<small>${c}</small></button>`)}</div></section>
+  <section class="folga"><h2>Letras</h2><p class="amostra">Newsreader, para títulos e nomes.</p><p>Instrument Sans, para textos e instruções.</p></section>`);
+}
 export const telas = {
-  hoje, descobertas,
+  hoje, descobertas, marca,
   levain: (e, a) => pagina('Meu levain', '', h`<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Histórico</h2>${e.eventos.some(x => x.sujeito === 'levain') ? porDia(e.eventos.filter(x => x.sujeito === 'levain'), a, e) : h`<p>Nenhum registro ainda.</p>`}</section></div>${mais('mais-levain', e.levain ? 'Adicionar em Meu levain' : 'Adicionar meu levain')}`),
   fornadas: (e, a) => pagina('Fornadas', 'Cada pão tem sua ficha, suas fotos e seu diário. O passo a passo guiado chega na fase 4.', h`${e.fornadas.length ? [...e.fornadas].reverse().map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Diário deste pão</h2><div class="fila"><button type="button" class="bt" data-acao="diario" ${cru(id(f.id))}>Escrever no diário</button></div>${porDia(e.eventos.filter(x => x.fornadaId === f.id), a)}</section></div>`) : h`<section class="cartao"><p>Nenhum pão no caderno ainda. Adicione o que você está fazendo agora, mesmo que já tenha começado.</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`}${mais('mais-fornada', 'Adicionar em Fornadas')}`),
   registros: (e, a) => pagina('Todos os registros', 'Corrigir ou anular nunca apaga: a versão anterior continua guardada.', e.eventos.length ? porDia(e.eventos, a, e) : h`<p>Nenhum registro ainda.</p>`),
