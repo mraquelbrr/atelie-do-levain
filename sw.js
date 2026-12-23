@@ -1,6 +1,6 @@
 // Deixa o app abrir sem internet. Busca a versão nova primeiro e usa a guardada se faltar conexão.
 // Os dados pessoais (pasta dados/) nunca entram neste armazenamento.
-const CAIXA = 'atelie-v5', FONTES = 'atelie-fontes-v1';
+const CAIXA = 'atelie-v7', FONTES = 'atelie-fontes-v1';
 const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'css/estilo.css', 'js/app.js', 'js/telas.js', 'js/folhas.js', 'js/dados.js', 'js/fotos.js', 'js/regras.js', 'js/interprete.js', 'js/termos.js', 'js/util.js', 'js/desenhos.js', 'img/espigas.svg', 'img/icone-180.png', 'img/icone-192.png', 'img/icone-512.png'];
 
 // Guarda as fontes já na primeira visita. Se falhar, o app abre com as fontes do aparelho.
