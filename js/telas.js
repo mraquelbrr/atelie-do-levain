@@ -41,6 +41,7 @@ export function registro(x, agora) {
 }
 const miniatura = x => x.dados.fotoId ? h`<button type="button" class="mini" data-acao="ver-foto" ${cru(id(x.id))} aria-label="Abrir foto: ${x.texto || x.titulo}"><img data-foto="${x.dados.fotoId}" alt=""></button>` : '';
 const btFoto = (alvo, classe = '') => h`<button type="button" class="bt ${classe}" data-acao="foto" ${cru(id(alvo))}>Adicionar foto</button>`;
+const mais = (acao, rotulo) => h`<button type="button" class="mais" data-acao="${acao}" aria-label="${rotulo}">+</button>`;
 function galeria(l, agora, alvo) {
   const f = ordenar(l.filter(x => x.dados.fotoId && !x.anulado)).reverse();
   return h`<section class="folga"><h2>Fotos</h2>${f.length ? h`<ul class="galeria">${f.map(x => h`<li>${miniatura(x)}<p class="menor">${quandoTexto(x, agora)}</p></li>`)}</ul>` : h`<p>Nenhuma foto ainda. Fotografe sempre do mesmo ângulo para comparar melhor.</p>`}<div class="fila folga">${btFoto(alvo)}</div></section>`;
@@ -61,7 +62,7 @@ function pote(L) {
 const avisoMofo = bt('sos', 'Vi mofo ou cor estranha', 'leve mofo');
 export function cartaoLevain(e, agora, curto = false) {
   const L = levain(e, agora);
-  if (!L) return h`<section class="cartao"><h2>Meu levain</h2><p>Ainda não há levain no caderno. Conte na conversa quando fizer uma alimentação, por exemplo: "Alimentei o levain às 9h, 1:2:2".</p><div class="fila">${avisoMofo}</div></section>`;
+  if (!L) return h`<section class="cartao"><h2>Meu levain</h2><p>Ainda não há levain no caderno. Adicione o seu para acompanhar alimentações, crescimento e fotos.</p><div class="fila">${bt('mais-levain', 'Adicionar meu levain', 'forte')}${avisoMofo}</div></section>`;
   const a = L.alim, prop = a && proporcao(a.dados), tarefa = e.tarefas.find(t => t.chave === 'levain' && t.status === 'aberta');
   const situacao = h`<div class="situacao">${pote(L)}<div><strong><span class="so-leitor">Situação: </span>${L.status}</strong><p class="menor">${L.porque}</p></div></div>`;
   const olhar = tarefa ? horaTarefa(tarefa, agora) : 'Sem horário na lista';
@@ -69,17 +70,17 @@ export function cartaoLevain(e, agora, curto = false) {
   <dl class="par"><dt>Última alimentação</dt><dd>${a ? `${prop ? prop + ', ' : ''}${quandoTexto(a, agora)}` : 'Nenhuma registrada'}</dd><dt>Nível</dt><dd>${L.nivel ? nivelTexto(L.nivel.dados) : 'Não anotado'}</dd><dt>Próxima olhada</dt><dd>${olhar}</dd></dl>
   <div class="fila">${bt('observar', 'Observar')}<a class="bt leve" href="#/levain">Abrir Meu levain</a>${avisoMofo}</div></section>`;
   return h`<section class="cartao" aria-labelledby="t-levain"><header><h2 id="t-levain">Como ele está</h2></header>${situacao}
-  <dl class="par"><dt>Consistência</dt><dd>${e.levain.tipo}</dd><dt>Origem</dt><dd>${e.levain.origem || 'Não anotada'}${e.levain.recebidoEm ? h`<small>Recebido em ${diaCurto(e.levain.recebidoEm)}</small>` : ''}</dd>
+  <dl class="par">${e.levain.nome ? h`<dt>Nome</dt><dd>${e.levain.nome}</dd>` : ''}<dt>Consistência</dt><dd>${e.levain.tipo}</dd><dt>Origem</dt><dd>${e.levain.origem || 'Não anotada'}${e.levain.recebidoEm ? h`<small>Recebido em ${diaCurto(e.levain.recebidoEm)}</small>` : ''}</dd>
   <dt>Última alimentação</dt><dd>${a ? h`${quandoTexto(a, agora)}<small>${gramas(a.dados) || 'Quantidades não anotadas'}</small>` : 'Nenhuma registrada'}</dd>
   <dt>${termo('proporcao', 'Proporção')}</dt><dd>${prop || 'Não anotada'}${prop ? h`<small>levain, farinha e água</small>` : ''}</dd>
-  <dt>Cozinha</dt><dd>${num(e.perfil.temperatura)} °C</dd>
+  ${e.levain.farinha ? h`<dt>Farinha</dt><dd>${e.levain.farinha}</dd>` : ''}<dt>Cozinha</dt><dd>${num(e.perfil.temperatura)} °C</dd>
   <dt>Nível</dt><dd>${L.nivel ? h`${nivelTexto(L.nivel.dados)}<small>${quandoTexto(L.nivel, agora)}</small>` : 'Nada anotado desde a alimentação'}</dd>
   <dt>Próxima olhada</dt><dd>${olhar}<small>Hora sugerida para olhar. Não é previsão do ${termo('pico', 'pico')}</small></dd></dl>
   <div class="fila">${bt('observar', 'Observar o levain', 'forte')}${bt('calcular', 'Calcular alimentação')}${avisoMofo}</div></section>`;
 }
 const lados = n => cru(`<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="13" width="22" height="22" rx="6" fill="#E3C68C" stroke="#24503F" stroke-width="1.5"/>${[[24, 5], [43, 24], [24, 43], [5, 24]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="${i < n ? '#24503F' : '#FFFFFF'}" stroke="#24503F" stroke-width="1.5"/>`).join('')}</svg>`);
 export function cartaoFornada(e, agora, f = fornadaAtual(e), curto = false) {
-  if (!f) return h`<section class="cartao"><h2>Fornada atual</h2><p>Nenhum pão em andamento.${e.fornadas.length ? ' A última fornada está em Fornadas.' : ''}</p><p class="menor">Começar uma fornada nova chega na fase 4.</p></section>`;
+  if (!f) return h`<section class="cartao"><h2>Fornada atual</h2><p>Nenhum pão em andamento.${e.fornadas.length ? ' A última fornada está em Fornadas.' : ''}</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`;
   const s = fornada(e, f), hd = hidratacao(f), far = f.ingredientes.find(i => i.id === 'farinha')?.g;
   const cab = h`<header><div><h2 id="t-forn">${f.nome}</h2><p class="menor">Fornada #${f.id}${s.concluida ? '' : ', em andamento'}</p></div></header>
   <p class="etapa">${s.concluida ? 'Concluída' : s.etapa.nome}${s.lugar === 'geladeira' ? ', na geladeira' : ''}</p>
@@ -88,8 +89,8 @@ export function cartaoFornada(e, agora, f = fornadaAtual(e), curto = false) {
   return h`<section class="cartao" aria-labelledby="t-forn">${cab}
   <div class="dobras"><div class="conta"><div><strong>${s.rodadas} ${s.rodadas === 1 ? 'rodada' : 'rodadas'}</strong><span class="menor">de dobras no caderno</span></div>${s.i < 2 ? h`<div class="lados">${lados(s.movimentos)}<span class="menor"><b>${s.movimentos} de 4</b> movimentos na rodada atual</span></div>` : ''}</div>
   <p class="menor">Uma dobra é um movimento só. Uma rodada são quatro movimentos, um de cada lado da massa.</p></div>
-  <table class="tabela"><caption>Ingredientes</caption><thead class="so-leitor"><tr><th scope="col">Ingrediente</th><th scope="col">Peso</th><th scope="col">Sobre a farinha</th></tr></thead><tbody>${f.ingredientes.map(i => h`<tr><th scope="row">${i.nome}</th><td>${num(i.g)} g</td><td>${far ? num(i.g / far * 100) + '%' : ''}</td></tr>`)}</tbody></table>
-  <dl class="par"><dt>${termo('hidratacao', 'Hidratação')}</dt><dd>${hd ? num(hd.pct) + '%' : 'Não calculada'}<small>Contando a farinha e a água do levain</small></dd></dl>
+  ${!f.ingredientes.length ? h`<p class="menor">Os ingredientes deste pão ainda não foram anotados.</p><div class="fila"><button type="button" class="bt" data-acao="ficha" ${cru(id(f.id))}>Anotar ingredientes</button></div>` : h`<table class="tabela"><caption>Ingredientes</caption><thead class="so-leitor"><tr><th scope="col">Ingrediente</th><th scope="col">Peso</th><th scope="col">Sobre a farinha</th></tr></thead><tbody>${f.ingredientes.map(i => h`<tr><th scope="row">${i.nome}</th><td>${num(i.g)} g</td><td>${far ? num(i.g / far * 100) + '%' : ''}</td></tr>`)}</tbody></table>
+  <dl class="par"><dt>${termo('hidratacao', 'Hidratação')}</dt><dd>${hd ? num(hd.pct) + '%' : 'Não calculada'}<small>Contando a farinha e a água do levain</small></dd></dl>`}
   ${s.notas.length ? h`<h3 class="folga">Observações</h3><ul class="notas">${s.notas.slice(-4).map(x => h`<li><b>${x.titulo}</b><br><span class="menor">${x.texto} (${quandoTexto(x, agora)})</span></li>`)}</ul>` : ''}
   ${s.concluida ? '' : h`<div class="proximo"><span class="menor">Próximo passo</span><b>${s.i === 1 && s.movimentos ? 'Completar a rodada de dobras' : s.etapa.proximo}</b><p>${s.etapa.detalhe}</p></div><div class="fila">${bt('etapa', 'Registrar etapa', 'forte')}</div>`}</section>`;
 }
@@ -148,8 +149,8 @@ function descobertas(e, a, ui) {
 }
 export const telas = {
   hoje, descobertas,
-  levain: (e, a) => pagina('Meu levain', '', h`<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Histórico</h2>${e.eventos.some(x => x.sujeito === 'levain') ? porDia(e.eventos.filter(x => x.sujeito === 'levain'), a) : h`<p>Nenhum registro ainda.</p>`}</section></div>`),
-  fornadas: (e, a) => pagina('Fornadas', 'Por enquanto, esta área é para consulta. O passo a passo chega na fase 4.', e.fornadas.length ? e.fornadas.map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Registros da fornada</h2>${porDia(e.eventos.filter(x => x.fornadaId === f.id), a)}</section></div>`) : h`<p>Nenhuma fornada no caderno.</p>`),
+  levain: (e, a) => pagina('Meu levain', '', h`<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Histórico</h2>${e.eventos.some(x => x.sujeito === 'levain') ? porDia(e.eventos.filter(x => x.sujeito === 'levain'), a) : h`<p>Nenhum registro ainda.</p>`}</section></div>${mais('mais-levain', e.levain ? 'Adicionar em Meu levain' : 'Adicionar meu levain')}`),
+  fornadas: (e, a) => pagina('Fornadas', 'Cada pão tem sua ficha, suas fotos e seu diário. O passo a passo guiado chega na fase 4.', h`${e.fornadas.length ? [...e.fornadas].reverse().map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Diário deste pão</h2><div class="fila"><button type="button" class="bt" data-acao="diario" ${cru(id(f.id))}>Escrever no diário</button></div>${porDia(e.eventos.filter(x => x.fornadaId === f.id), a)}</section></div>`) : h`<section class="cartao"><p>Nenhum pão no caderno ainda. Adicione o que você está fazendo agora, mesmo que já tenha começado.</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`}${mais('mais-fornada', 'Adicionar em Fornadas')}`),
   registros: (e, a) => pagina('Todos os registros', 'Corrigir ou anular nunca apaga: a versão anterior continua guardada.', e.eventos.length ? porDia(e.eventos, a) : h`<p>Nenhum registro ainda.</p>`),
   receitas: () => vazia('Receitas', 'Aqui vão ficar suas receitas, com a original preservada e uma versão para cada adaptação. Também terá ideias para usar o descarte do levain.', 3, h`<a class="bt" href="#/fornadas">Ver os ingredientes do pão atual</a>`),
   calculadoras: () => pagina('Calculadoras', '', h`<div class="grade"><section class="cartao"><h2>Alimentação do levain</h2><p>Diga quanto levain fica no pote e a ${termo('proporcao', 'proporção')}. Eu calculo a farinha e a água.</p><div class="fila">${bt('calcular', 'Calcular alimentação', 'forte')}</div></section><section><p class="etq">Em preparo, para a fase 3</p><p>Hidratação da massa e ajuste da receita para mais ou menos pães.</p></section></div><section class="folga"><h2>Termos</h2><p class="menor">Toque para ver uma explicação curta.</p><div class="fila folga">${Object.entries(TERMOS).map(([k, x]) => h`<button type="button" class="bt" data-acao="termo" data-id="${k}">${x.nome}</button>`)}</div></section>`),

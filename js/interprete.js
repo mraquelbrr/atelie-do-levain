@@ -1,7 +1,7 @@
 // Assistente simples: regras de linguagem, sem inteligência artificial e sem internet.
 // Princípio: só registra sozinha quando a ação está clara e já aconteceu. Na dúvida, pergunta.
 import { normal, iso, dia, data, somaMin, somaDias, hora, diaRelativo, quandoTexto, num, novoId } from './util.js';
-import { ETAPAS, posEtapa, fornada, fornadaAtual, hidratacao, levain, tarefas, horaTarefa, ativos, proporcao, nivelTexto, novoEvento, corrigir } from './regras.js';
+import { ETAPAS, posEtapa, fornada, fornadaAtual, hidratacao, levain, tarefas, horaTarefa, ativos, proporcao, nivelTexto, novoEvento, corrigir, proximaFornada } from './regras.js';
 import { TERMOS } from './termos.js';
 
 const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40 };
@@ -82,14 +82,14 @@ export function interpretarFrase(original, e, agora, pergunta = false) {
     if (/bolha|borbulh/.test(n) && !(neg && !semCrescer)) d.bolhas = true;
     const evL = ev({ tipo: 'obs-levain', sujeito: 'levain', titulo: d.nivel ? nivelTexto(d) : 'Bolhas no levain', dados: d });
     const evM = ev({ tipo: 'obs-massa', sujeito: 'massa', fornadaId: f?.id, titulo: `Massa: ${d.nivel ? nivelTexto(d).toLowerCase() : 'bolhas'}`, dados: d });
-    if (doLevain && e.levain) {
-      const L = levain(e, agora), cedo = L.alim && (agora - data(L.alim.quando)) / 36e5 < 3;
+    if (doLevain) {
+      const L = levain(e, agora), cedo = L?.alim && (agora - data(L.alim.quando)) / 36e5 < 3;
       const mais = d.nivel === 'mesmo' ? (cedo ? ' Ainda é cedo depois da alimentação, então isso é esperado.' : ' Sozinho, isso não quer dizer que ele morreu. Continue olhando o nível e as bolhas.') : d.nivel === 'dobrou' ? ' É um bom sinal de força.' : d.nivel === 'baixou' ? ' Isso costuma indicar que ele já passou do pico e logo vai querer comer.' : '';
       return ok(registrar(evL, `Registrei a observação do levain${as()}: ${evL.titulo.toLowerCase()}.${mais}`));
     }
-    if (daMassa && f) return ok(registrar(evM, `Registrei a observação da massa${as()}.`));
-    const op = []; if (e.levain) op.push({ rotulo: 'Do levain', chaves: ['levain'], acao: { faz: 'registrar', evento: evL } }); if (f) op.push({ rotulo: 'Da massa', chaves: ['massa', 'pao'], acao: { faz: 'registrar', evento: evM } });
-    if (op.length) return responder('Você está falando do levain ou da massa?', { opcoes: [...op, NAO] });
+    if (daMassa) return f ? ok(registrar(evM, `Registrei a observação da massa${as()}.`)) : semFornada(original);
+    const op = []; op.push({ rotulo: 'Do levain', chaves: ['levain'], acao: { faz: 'registrar', evento: evL } }); op.push({ rotulo: 'Da massa', chaves: ['massa', 'pao'], acao: f ? { faz: 'registrar', evento: evM } : { faz: 'comecar', evento: evM } });
+    return responder('Você está falando do levain ou da massa?', { opcoes: [...op, NAO] });
   }
   if (neg && new RegExp(`\\b(?:${VERBO})\\b`).test(n)) return responder('Entendi que isso ainda não aconteceu, então não registrei nada. Me conte quando fizer.');
   if (quase && /\b(rodada|dobra|moviment|aliment|massa|forno)/.test(n)) return responder('Parece que isso ainda está em andamento. Não registrei nada; me avise quando terminar.');
@@ -181,7 +181,7 @@ export function interpretarFrase(original, e, agora, pergunta = false) {
   return responder('Não entendi com segurança, então não registrei nenhuma ação. Quer guardar sua frase como anotação?', { opcoes: [comoNota(original), { ...NAO, rotulo: 'Não guardar' }] });
 }
 
-const semFornada = o => responder('Não há fornada em andamento no caderno. Quer guardar sua frase como anotação?', { opcoes: [comoNota(o), NAO] });
+const semFornada = o => responder('Entendi, mas ainda não há um pão em andamento neste caderno. Começo um agora e registro isso nele?', { opcoes: [{ rotulo: 'Começar um pão', chaves: ['sim', 'comecar'], acao: { faz: 'comecar', frase: o } }, comoNota(o, 'Só anotar'), NAO] });
 const semBusca = () => responder('Ainda não pesquiso receitas na internet. Em Descobertas você pode guardar os links que encontrar.', { abrir: { rotulo: 'Ver meus links', rota: 'descobertas' } });
 
 function plano(n, original, e, agora, f) {
@@ -229,6 +229,11 @@ function executar(e, acao, agora) {
   else if (acao.faz === 'tarefa') { e.tarefas.push({ id: novoId(), chave: 'manual', status: 'aberta', criadaEm: iso(agora), versoes: [], ...acao.tarefa }); msg.texto = 'Coloquei na sua lista de próximos passos.'; }
   return msg;
 }
+/** Abre uma fornada simples, sem inventar ingredientes nem etapas. */
+function comecarFornada(e) {
+  const id = proximaFornada(e), f = { id, nome: +id > 1 ? `Meu pão ${+id}` : 'Meu pão', farinha: '', ingredientes: [] };
+  e.fornadas.push(f); return f;
+}
 const dizer = (e, m, agora) => e.mensagens.push({ id: novoId(), de: 'assistente', quando: iso(agora), ...m });
 
 /** Recebe uma mensagem inteira, altera o caderno e escreve as respostas. */
@@ -241,15 +246,20 @@ export function conversar(e, texto, agora = new Date()) {
   }
   const frases = texto.split(/(?<=\?)/).flatMap(p => p.trim().endsWith('?') ? [{ t: p.trim(), q: true }] : dividir(p).map(t => ({ t, q: false }))).filter(x => normal(x.t).replace(/[^a-z0-9]/g, ''));
   if (frases.length > 6) return dizer(e, { texto: 'É bastante coisa de uma vez, e eu poderia registrar errado. Me conte uma ação por mensagem ou guarde o texto como anotação.', opcoes: [comoNota(texto), NAO] }, agora);
-  for (const { t, q } of frases) {
-    const r = interpretarFrase(t, e, agora, q); if (!r) continue;
-    const { registrar: regs = [], ...m } = r; const ids = [];
-    for (const x of regs) ids.push(...executar(e, { faz: 'registrar', evento: x, texto: '-' }, agora).eventoIds);
-    dizer(e, { ...m, eventoIds: ids }, agora);
-  }
+  for (const { t, q } of frases) processar(e, t, q, agora);
+}
+function processar(e, t, q, agora, antes = '') {
+  const r = interpretarFrase(t, e, agora, q); if (!r) return;
+  const { registrar: regs = [], ...m } = r; const ids = [];
+  for (const x of regs) ids.push(...executar(e, { faz: 'registrar', evento: x, texto: '-' }, agora).eventoIds);
+  dizer(e, { ...m, texto: antes + m.texto, eventoIds: ids }, agora);
 }
 /** Responde a uma pergunta da assistente escolhendo uma das opções. */
 export function escolher(e, msgId, i, agora = new Date()) {
   const m = e.mensagens.find(x => x.id === msgId); if (!m || m.escolhida != null) return;
-  m.escolhida = i; dizer(e, executar(e, m.opcoes[i].acao, agora), agora);
+  m.escolhida = i; const a = m.opcoes[i].acao;
+  if (a.faz !== 'comecar') return dizer(e, executar(e, a, agora), agora);
+  const f = fornadaAtual(e) || comecarFornada(e), antes = `Comecei a fornada "${f.nome}". `;
+  if (a.frase) return processar(e, a.frase, false, agora, antes);
+  const r = executar(e, { faz: 'registrar', evento: { ...a.evento, fornadaId: f.id } }, agora); dizer(e, { ...r, texto: antes + r.texto }, agora);
 }

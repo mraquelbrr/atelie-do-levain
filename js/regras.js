@@ -120,6 +120,7 @@ export function mensagemDoDia(e, agora) {
   return 'Seu caderno está em branco. Conte o que você está fazendo.';
 }
 
+export const proximaFornada = e => String(e.fornadas.reduce((m, f) => Math.max(m, parseInt(f.id, 10) || 0), 0) + 1).padStart(3, '0');
 /** Cria um registro completo. */
 export const novoEvento = (x, agora = new Date()) => ({ id: novoId(), texto: '', dados: {}, precisao: 'exata', sujeito: 'geral', quando: iso(agora), ...x, criadoEm: agora.toISOString(), versoes: [] });
 /** Corrige guardando a versão anterior. */

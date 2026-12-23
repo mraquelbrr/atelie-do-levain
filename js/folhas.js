@@ -3,7 +3,7 @@ import { h, cru, iso, dia, data, somaMin, somaDias, novoId, num, quandoTexto, re
 import { estado, mudar, enderecoValido, guardarFoto, tirarFoto } from './dados.js';
 import { preparar, mostrar } from './fotos.js';
 import { TERMOS } from './termos.js';
-import { ETAPAS, NIVEIS, nivelTexto, proporcao, novoEvento, corrigir, ativos } from './regras.js';
+import { ETAPAS, NIVEIS, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
 
 const $ = document.getElementById('folha');
 let voltar = null;
@@ -70,7 +70,7 @@ const soMarcar = tid => tid ? h`<button class="bt leve" value="marcar">Só marca
 const marcar = tid => mudar(e => { const t = e.tarefas.find(t => t.id === tid); if (t?.status === 'aberta') { t.status = 'concluida'; t.fechadaEm = iso(new Date()); } });
 
 export function observar(tid) {
-  if (!estado().levain) return abrir('Observar o levain', h`<p>Ainda não há levain no caderno. Registre primeiro uma alimentação pela conversa.</p>`);
+  if (!estado().levain) return perfilLevain();
   abrir('Observar o levain', h`${niveis()}<div data-pct>${numero('pct', 'Quanto cresceu, em % (opcional)', '', 'placeholder="Ex.: 30"')}</div><label class="opcao"><input type="checkbox" name="bolhas"> Vi bolhas</label>${texto('', 'Cheiro, textura ou outra observação (opcional)')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte" value="guardar">Guardar observação</button>${soMarcar(tid)}</div>`,
     async (d, b) => {
       if (b === 'marcar') return void await marcar(tid);
@@ -89,6 +89,79 @@ export function etapa(dizer, tid) {
   const f = abrir('Registrar uma etapa', h`<p>Toque no que você acabou de fazer ou ver. O horário será o de agora e pode ser corrigido depois.</p><p class="menor">Uma rodada corresponde a quatro movimentos, um de cada lado da massa.</p><div class="escolhas">${frases.map(([t, r]) => h`<button type="button" class="bt" data-frase="${t}">${r}</button>`)}</div><div class="acoes">${soMarcar(tid)}</div>`,
     async (d, b) => { if (b === 'marcar') await marcar(tid); });
   f.querySelectorAll('[data-frase]').forEach(b => b.onclick = () => { fechar(); dizer(b.dataset.frase); });
+}
+
+/* Botão + de Meu levain e de Fornadas */
+function menu(titulo, itens) {
+  const f = abrir(titulo, h`<div class="escolhas">${itens.map(([r], i) => h`<button type="button" class="bt" data-i="${i}">${r}</button>`)}</div>`);
+  f.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => itens[+b.dataset.i][1](); });
+}
+const linhaTexto = (nome, rot, v = '', extra = '') => h`<label class="campo"><span>${rot}</span><input name="${nome}" value="${v}" maxlength="80" autocomplete="off" ${cru(extra)}></label>`;
+/** Lê um peso opcional: vazio vira null, valor inválido vira NaN. */
+const peso = v => { if (!String(v ?? '').trim()) return null; const x = n(v); return x > 0 && x <= 20000 ? x : NaN; };
+const PESO_RUIM = 'Confira os pesos: eles precisam ser números maiores que zero.';
+
+export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], ['Adicionar foto', () => foto('levain')], ['Editar os dados do levain', perfilLevain]]);
+export function perfilLevain() {
+  const l = estado().levain, tipos = ['Líquido', 'Sólido', 'Desidratado', 'Não informado'];
+  abrir(l ? 'Dados do levain' : 'Adicionar meu levain', h`${linhaTexto('nome', 'Nome dele (opcional)', l?.nome)}<label class="campo"><span>Consistência</span><select name="tipo">${opcoes(tipos.map(x => [x, x === 'Não informado' ? 'Não sei' : x]), l?.tipo || 'Não informado')}</select></label>${linhaTexto('origem', 'De onde veio (opcional)', l?.origem, 'placeholder="Ex.: ganhei de uma amiga"')}<label class="campo"><span>Com você desde (opcional)</span><input type="date" name="desde" max="${dia(new Date())}" value="${l?.recebidoEm || ''}"></label>${linhaTexto('farinha', 'Farinha que ele come (opcional)', l?.farinha, 'placeholder="Ex.: farinha branca comum"')}<div class="acoes"><button class="bt forte">${l ? 'Guardar mudanças' : 'Guardar meu levain'}</button></div>`,
+    async d => {
+      const desde = d.get('desde'), hoje = dia(new Date()); if (desde && desde > hoje) return 'Essa data ainda não chegou.';
+      const novo = { nome: d.get('nome').trim(), tipo: d.get('tipo'), origem: d.get('origem').trim(), farinha: d.get('farinha').trim(), recebidoEm: desde || undefined };
+      await mudar(e => {
+        const era = e.levain; e.levain = { ...era, ...novo };
+        if (!era && desde) e.eventos.push(novoEvento({ tipo: 'chegada', sujeito: 'levain', titulo: 'Levain recebido', quando: desde === hoje ? iso(new Date()) : desde + 'T12:00', precisao: 'dia' }));
+      });
+    });
+}
+export function alimentar() {
+  abrir('Registrar uma alimentação', h`<div class="tres">${numero('levain', 'Levain (g)')}${numero('farinha', 'Farinha (g)')}${numero('agua', 'Água (g)')}</div><p class="menor" data-prop aria-live="polite"></p>${linhaTexto('tipoFarinha', 'Qual farinha (opcional)', estado().levain?.farinha)}${quando()}${texto()}<div class="acoes"><button class="bt forte">Guardar alimentação</button></div>`,
+    async d => {
+      const er = conferirQuando(d.get('quando')); if (er) return er;
+      const g = { levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }; if (Object.values(g).some(Number.isNaN)) return PESO_RUIM;
+      const tf = d.get('tipoFarinha').trim(), t = d.get('texto').trim();
+      await mudar(e => { e.eventos.push(novoEvento({ tipo: 'alimentacao', sujeito: 'levain', quando: d.get('quando'), titulo: `Alimentação${proporcao(g) ? ' ' + proporcao(g) : ''}`, texto: [tf && `Farinha: ${tf}.`, t].filter(Boolean).join(' '), dados: { subtipo: 'rotina', ...g, temperatura: e.perfil.temperatura } })); });
+    }, f => { const d = new FormData(f), p = proporcao({ levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }); f.querySelector('[data-prop]').textContent = p ? `Proporção ${p} (levain, farinha, água).` : 'Se não souber algum peso, deixe em branco.'; });
+}
+
+export function maisFornada(dizer) {
+  const f = fornadaAtual(estado());
+  return !f ? fichaFornada() : menu(`Adicionar em ${f.nome}`, [['Registrar uma etapa', () => etapa(dizer)], ['Escrever no diário', () => diario(f.id)], ['Adicionar foto', () => foto(f.id)], ['Editar nome e ingredientes', () => fichaFornada(f.id)], ['Adicionar outro pão', () => fichaFornada()]]);
+}
+const listaIng = f => f.ingredientes.map(i => `${i.nome} ${num(i.g)} g`).join(', ') || 'sem ingredientes';
+export function fichaFornada(id) {
+  const e0 = estado(), f = e0.fornadas.find(x => x.id === id), atual = !f && fornadaAtual(e0), g = k => { const x = f?.ingredientes.find(i => i.id === k)?.g; return x ? String(x).replace('.', ',') : ''; };
+  abrir(f ? 'Nome e ingredientes' : 'Adicionar um pão', h`${atual ? h`<p class="alerta">O app acompanha um pão por vez. Ao guardar este, "${atual.nome}" será marcado como concluído e continuará em Fornadas.</p>` : ''}${linhaTexto('nome', 'Nome do pão', f?.nome, 'placeholder="Ex.: Meu primeiro sourdough"')}
+  <div class="tres dois">${numero('farinha', 'Farinha (g)', g('farinha'))}${numero('agua', 'Água (g)', g('agua'))}${numero('levain', 'Levain (g)', g('levain'))}${numero('sal', 'Sal (g)', g('sal'))}</div>${linhaTexto('tipoFarinha', 'Qual farinha (opcional)', f?.farinha)}
+  ${f ? '' : h`<label class="campo"><span>Em que etapa está agora</span><select name="etapa">${opcoes(ETAPAS.map(x => [x.id, x.nome]), 'mistura')}</select></label>${quando(undefined, 'Quando você misturou a massa')}<label class="opcao"><input type="checkbox" name="semHora"> Não sei a hora certa</label>`}
+  <p class="menor">O que não souber, deixe em branco e complete depois.</p><div class="acoes"><button class="bt forte">${f ? 'Guardar mudanças' : atual ? 'Concluir o atual e guardar' : 'Guardar este pão'}</button></div>`,
+    async d => {
+      const p = {}; for (const k of ['farinha', 'agua', 'levain', 'sal']) { p[k] = peso(d.get(k)); if (Number.isNaN(p[k])) return PESO_RUIM; }
+      const tf = d.get('tipoFarinha').trim(), base = [['farinha', tf || 'Farinha', 'farinha'], ['agua', 'Água'], ['levain', 'Levain'], ['sal', 'Sal']], q = d.get('quando');
+      if (!f) { const er = conferirQuando(q); if (er) return er; }
+      const ing = (velhos = []) => [...base.filter(([k]) => p[k]).map(([k, nome, curto]) => ({ ...velhos.find(i => i.id === k), id: k, nome, ...(curto && { curto }), g: p[k] })), ...velhos.filter(i => !base.some(([k]) => k === i.id))];
+      await mudar(e => {
+        if (f) {
+          const x = e.fornadas.find(v => v.id === id), antes = `${x.nome}: ${listaIng(x)}`; Object.assign(x, { nome: d.get('nome').trim() || x.nome, farinha: tf, ingredientes: ing(x.ingredientes) });
+          if (`${x.nome}: ${listaIng(x)}` !== antes) e.eventos.push(novoEvento({ tipo: 'ficha', sujeito: 'massa', fornadaId: id, titulo: 'Ficha do pão corrigida', texto: `Antes era ${antes}.` }));
+          return;
+        }
+        const ant = fornadaAtual(e); if (ant) e.eventos.push(novoEvento({ tipo: 'etapa', sujeito: 'massa', fornadaId: ant.id, titulo: 'Fornada concluída', texto: 'Concluída ao começar outro pão.', dados: { para: 'concluida' } }));
+        const nid = proximaFornada(e), et = ETAPAS.find(x => x.id === d.get('etapa'));
+        e.fornadas.push({ id: nid, nome: d.get('nome').trim() || (+nid > 1 ? `Meu pão ${+nid}` : 'Meu pão'), farinha: tf, hidratacaoLevain: 100, ingredientes: ing() });
+        e.eventos.push(novoEvento({ tipo: 'mistura', sujeito: 'massa', fornadaId: nid, titulo: 'Massa misturada', quando: q, precisao: d.get('semHora') ? 'dia' : 'exata' }));
+        if (et.id !== 'mistura') { const a = iso(new Date()); e.eventos.push(novoEvento({ tipo: 'etapa', sujeito: 'massa', fornadaId: nid, titulo: `Massa em ${et.nome.toLowerCase()}`, texto: 'Etapa em que o pão estava quando entrou no caderno.', quando: a > q ? a : q, dados: { para: et.id } })); }
+      });
+    });
+}
+export function diario(id) {
+  const f = estado().fornadas.find(x => x.id === id); if (!f) return;
+  abrir('Escrever no diário', h`<p><b>${f.nome}</b></p>${texto('', 'O que aconteceu ou o que você percebeu')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte">Guardar no diário</button></div>`,
+    async d => {
+      const er = conferirQuando(d.get('quando')), arq = d.get('foto'), t = d.get('texto').trim(); if (er) return er; if (!t && !arq?.size) return 'Escreva alguma coisa ou escolha uma foto.';
+      const gravar = fotoId => mudar(e => { e.eventos.push(novoEvento({ tipo: 'nota', sujeito: 'massa', fornadaId: id, quando: d.get('quando'), titulo: 'Anotação no diário', texto: t, dados: fotoId ? { fotoId } : {} })); });
+      if (arq?.size) return comFoto(arq, gravar); await gravar();
+    }, previa);
 }
 
 export function calcular() {

@@ -90,6 +90,7 @@ const acoes = {
   escolher: async b => { const n = estado().mensagens.length; await mudar(e => escolher(e, b.dataset.id, +b.dataset.i)); depoisDeResponder(n); },
   etapa: () => F.etapa(pelaFolha), observar: () => F.observar(), calcular: F.calcular, temperatura: F.temperatura,
   sos: () => F.sos(estado().levain && F.observar), termo: b => F.termo(b.dataset.id), passos: () => { ui.passos = !ui.passos; desenhar(); },
+  'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(pelaFolha), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
   foto: b => F.foto(b.dataset.id), 'ver-foto': b => F.verFoto(b.dataset.id),
   link: b => F.link(b.dataset.id), 'apagar-link': b => F.apagarLink(b.dataset.id, () => avisar('Link apagado.')), assunto: b => { ui.assunto = b.dataset.assunto; desenhar(); }, ditar, ouvir: b => ouvir(b.dataset.id), tudo: () => { ui.tudo = !ui.tudo; desenhar(); },
   corrigir: b => F.corrigirRegistro(b.dataset.id), anular: async b => { await F.anular(b.dataset.id); avisar('Registro anulado. Ele continua no histórico.'); }, restaurar: b => F.anular(b.dataset.id, false),
