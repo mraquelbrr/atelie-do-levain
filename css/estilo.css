@@ -101,7 +101,9 @@ main { padding: 20px 16px calc(var(--barra) + 32px); }
 .par dt { color: var(--suave); padding-right: 12px; }
 .par dd { font-weight: 600; }
 .par dd small { display: block; font-size: .9375rem; font-weight: 400; color: var(--suave); }
-.situacao { display: grid; grid-template-columns: 78px 1fr; gap: 16px; align-items: center; margin-bottom: 16px; }
+.situacao { text-align: center; margin-bottom: 18px; }
+.situacao .pote { display: block; width: 112px; height: 128px; margin: 0 auto 10px; }
+.grade > *, .coluna > *, .situacao > * { min-width: 0; }
 .situacao strong { display: block; font: 600 1.5rem/1.15 var(--serifa); color: var(--terra); margin-bottom: 4px; }
 .situacao .menor { line-height: 1.45; }
 .progresso { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0 14px; }
