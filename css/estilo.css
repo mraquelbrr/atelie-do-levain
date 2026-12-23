@@ -84,6 +84,8 @@ main { padding: 20px 16px calc(var(--barra) + 32px); }
 .fala.pessoa { justify-self: end; max-width: 85%; background: color-mix(in srgb, var(--palha) 45%, var(--cartao)); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
 .fala.assistente { max-width: 60ch; }
 .fala .fila { margin-top: 10px; }
+.pensando .menor { margin-top: 6px; }
+.fala a { overflow-wrap: anywhere; }
 .fala .escolha { color: var(--suave); font-size: .9375rem; margin-top: 6px; }
 .recibo { margin-top: 10px; border: 1.5px dashed var(--certo); border-radius: 10px; padding: 8px 12px; background: var(--cartao); }
 .recibo b { color: var(--certo); }

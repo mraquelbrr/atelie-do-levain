@@ -1,0 +1,10 @@
+{
+  "name": "atelie-tutor",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Só o app publicado pode chamar este servidor. As senhas ficam nos segredos da Cloudflare: ANTHROPIC_API_KEY e SENHA.
+  "vars": { "ORIGEM": "https://mraquelbrr.github.io", "APP": "https://mraquelbrr.github.io/atelie-do-levain/", "PERGUNTAS_POR_DIA": "40" },
+  "durable_objects": { "bindings": [{ "name": "CASA", "class_name": "Casa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Casa"] }]
+}

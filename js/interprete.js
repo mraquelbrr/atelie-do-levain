@@ -52,12 +52,13 @@ export function interpretarFrase(original, e, agora, pergunta = false) {
   if (!n) return null;
   if (/\b(mofo|mofou|mofad[ao]|bolor|embolor\w*)\b|\b(mancha|risco|cor)s?\b.*\b(rosa|rosad[ao]|laranja|alaranjad[ao]|vermelh[ao]|verde|azul|pret[ao]|estranh[ao]|incomu)|\b(ficou|esta|ta)\b.{0,12}\b(rosa|rosad[ao]|laranja|alaranjad[ao])s?\b/.test(n) && (pergunta || !/\b(nao|sem|nenhum\w*)\b/.test(n)))
     return responder('Se há mofo ou manchas rosas, laranjas ou de outra cor incomum, descarte tudo e não prove. Não tente salvar só uma parte. Lave bem o pote antes de recomeçar.', { opcoes: [comoNota(original), NAO], abrir: { rotulo: 'Ver sinais de segurança', dialogo: 'sos' } });
-  if (pergunta || /^(o que|oque|como|por ?que|quando|quanto|quantos|quantas|qual|quais|onde|sera|devo|posso|tem como|preciso|voce sabe|me explic|explic)/.test(n)) return duvida(n, original, e, agora, f, s);
+  if (pergunta || /^(o que|oque|como|por ?que|quando|quanto|quantos|quantas|qual|quais|onde|sera|devo|posso|tem como|preciso|voce sabe|me explic|explic)/.test(n)) return { ...duvida(n, original, e, agora, f, s), aberta: true };
   if (/^(oi|ola|bom dia|boa tarde|boa noite|obrigad[ao]|valeu|tudo bem)\b.{0,20}$/.test(n)) return responder('Oi! Conte o que você fez ou viu. Quando a ação estiver clara, eu registro.');
 
   // Fatos, planos e pedidos
   if (/\breceita\b/.test(n) && /\b(salv|guard|anot)/.test(n)) return responder('A área Receitas ainda não guarda receitas; isso chega na fase 3. Posso guardar o texto como anotação, para você não perder.', { opcoes: [comoNota(original), NAO] });
-  if (/\b(procur|busc|pesquis|ach)\w* .*\breceita/.test(n)) return semBusca();
+  if (/\b(procur|busc|pesquis|ach)\w* .*\breceita/.test(n)) return { ...semBusca(), aberta: true };
+  if (/^(me )?(ensin|ajud|mostr|mand|explic|indic|suger|procur|pesquis|busc)/.test(n)) return { ...naoEntendi(original), aberta: true };
   if (/\b(so tenho|tenho so|tenho apenas|acabou a|estou sem|nao tenho)\b/.test(n)) {
     const branca = /farinha branca/.test(n) && !/\b(acabou|sem|nao)\b/.test(n);
     return responder(branca && f?.farinha && /branca/i.test(f.farinha) ? 'Dá para seguir: a fornada atual já usa só farinha branca comum. Quer guardar essa informação no caderno?' : 'Entendi. Quer guardar essa informação no caderno?', { opcoes: [comoNota(original, 'Guardar'), NAO] });
@@ -187,8 +188,9 @@ export function interpretarFrase(original, e, agora, pergunta = false) {
     if (/\b(cozinha|ambiente|aqui|casa)\b/.test(n)) return ok(registrar(ev(x), `Atualizei a temperatura da cozinha de ${num(e.perfil.temperatura)} °C para ${num(v)} °C.`));
     return responder(`${num(v)} °C é a temperatura da cozinha agora?`, { opcoes: [{ rotulo: 'Sim, atualizar', chaves: ['sim'], acao: { faz: 'registrar', evento: x } }, NAO] });
   }
-  return responder('Não entendi com segurança, então não registrei nenhuma ação. Quer guardar sua frase como anotação?', { opcoes: [comoNota(original), { ...NAO, rotulo: 'Não guardar' }] });
+  return { ...naoEntendi(original), aberta: true };
 }
+const naoEntendi = o => responder('Não entendi com segurança, então não registrei nenhuma ação. Quer guardar sua frase como anotação?', { opcoes: [comoNota(o), { ...NAO, rotulo: 'Não guardar' }] });
 
 const semFornada = o => responder('Entendi, mas ainda não há um pão em andamento neste caderno. Começo um agora e registro isso nele?', { opcoes: [{ rotulo: 'Começar um pão', chaves: ['sim', 'comecar'], acao: { faz: 'comecar', frase: o } }, comoNota(o, 'Só anotar'), NAO] });
 const semBusca = () => responder('Ainda não pesquiso receitas na internet. Em Descobertas você pode guardar os links que encontrar.', { abrir: { rotulo: 'Ver meus links', rota: 'descobertas' } });
@@ -244,23 +246,31 @@ function comecarFornada(e) {
   const id = proximaFornada(e), f = { id, nome: +id > 1 ? `Meu pão ${+id}` : 'Meu pão', farinha: '', ingredientes: [] };
   e.fornadas.push(f); return f;
 }
-const dizer = (e, m, agora) => e.mensagens.push({ id: novoId(), de: 'assistente', quando: iso(agora), ...m });
+export const dizer = (e, m, agora) => e.mensagens.push({ id: novoId(), de: 'assistente', quando: iso(agora), ...m });
 
-/** Recebe uma mensagem inteira, altera o caderno e escreve as respostas. */
-export function conversar(e, texto, agora = new Date()) {
+/** Recebe uma mensagem inteira, altera o caderno e escreve as respostas.
+ * Com o agente ligado, registra as ações claras e devolve as frases que ficaram para ele. */
+export function conversar(e, texto, agora = new Date(), agente = false) {
   const ult = e.mensagens[e.mensagens.length - 1], n = normal(texto);
   e.mensagens.push({ id: novoId(), de: 'pessoa', texto, quando: iso(agora) });
   if (ult?.opcoes?.length && ult.escolhida == null && !texto.includes('?') && n.length <= 40) {
     const i = ult.opcoes.findIndex(o => o.chaves.some(c => new RegExp(`(^|\\s)${c}`).test(n)));
-    if (i >= 0 && !new RegExp(`\\b(${VERBO})\\b`).test(n)) return escolher(e, ult.id, i, agora);
+    if (i >= 0 && !new RegExp(`\\b(${VERBO})\\b`).test(n)) return void escolher(e, ult.id, i, agora);
   }
-  const frases = texto.split(/(?<=\?)/).flatMap(p => p.trim().endsWith('?') ? [{ t: p.trim(), q: true }] : dividir(p).map(t => ({ t, q: false }))).filter(x => normal(x.t).replace(/[^a-z0-9]/g, ''));
-  if (frases.length > 6) return dizer(e, { texto: 'É bastante coisa de uma vez, e eu poderia registrar errado. Me conte uma ação por mensagem ou guarde o texto como anotação.', opcoes: [comoNota(texto), NAO] }, agora);
-  for (const { t, q } of frases) processar(e, t, q, agora);
+  // Com o agente, "Fiz X. Como faço Y?" vira um registro e uma pergunta.
+  const frases = texto.split(agente ? /(?<=[?.!\n])\s+/ : /(?<=\?)/).flatMap(p => p.trim().endsWith('?') ? [{ t: p.trim(), q: true }] : dividir(p).map(t => ({ t, q: false }))).filter(x => normal(x.t).replace(/[^a-z0-9]/g, ''));
+  if (agente && frases.length > 6) return [texto];
+  if (frases.length > 6) return void dizer(e, { texto: 'É bastante coisa de uma vez, e eu poderia registrar errado. Me conte uma ação por mensagem ou guarde o texto como anotação.', opcoes: [comoNota(texto), NAO] }, agora);
+  // Uma resposta à pergunta do agente também vai para ele.
+  const paraEle = frases.filter(({ t, q }) => processar(e, t, q, agora, '', agente) === 'agente').map(x => x.t);
+  if (agente && !paraEle.length && ult?.agente && /\?\s*$/.test(ult.texto)) paraEle.push(texto);
+  return paraEle;
 }
-function processar(e, t, q, agora, antes = '') {
+/** Sem conseguir falar com o agente, responde com as regras do aparelho. */
+export const semAgente = (e, frases, agora = new Date()) => { for (const t of frases) processar(e, t, t.endsWith('?'), agora); };
+function processar(e, t, q, agora, antes = '', agente = false) {
   const r = interpretarFrase(t, e, agora, q); if (!r) return;
-  const { registrar: regs = [], ...m } = r; const ids = [];
+  const { registrar: regs = [], aberta, ...m } = r; if (aberta && agente) return 'agente'; const ids = [];
   for (const x of regs) ids.push(...executar(e, { faz: 'registrar', evento: x, texto: '-' }, agora).eventoIds);
   dizer(e, { ...m, texto: antes + m.texto, eventoIds: ids }, agora);
 }

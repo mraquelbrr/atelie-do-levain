@@ -6,6 +6,7 @@ import { TERMOS } from './termos.js';
 import { desenharPote } from './desenhos.js';
 import { PASSOS, PASSOS_LEVAIN, acharPasso, eventoDoPasso, devolutiva, detalhes } from './passos.js';
 import { prepararSom } from './som.js';
+import { ligado, comAvisos } from './agente.js';
 import { ETAPAS, NIVEIS, LUGARES, lugarEm, levain, fornada, chamar, noGenero, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
 
 const $ = document.getElementById('folha');
@@ -110,18 +111,19 @@ export function mudarLugar() {
 }
 
 /** Mostra a resposta do app a um registro, com a opção de ligar um timer. */
+const avisoTimer = () => comAvisos() ? 'O aviso chega mesmo com o celular bloqueado.' : 'O timer toca com o app aberto na tela. Com o celular bloqueado, ele ainda não avisa.';
 function retorno(ev) {
   const e = estado(), x = e.eventos.find(v => v.id === ev.id); if (!x) return;
   const { texto: t, lembrete: l } = devolutiva(e, x, new Date()), det = detalhes(x.dados), falta = l && Math.max(1, Math.round((data(l.quando) - new Date()) / 6e4));
   const tempos = l ? [...new Set([falta, ...[15, 20, 25, 30, 40, 45, 60, 90]])].sort((a, b) => a - b) : [];
   abrir('Anotado', h`<div class="retorno">${cru(desenharPote(levain(e, new Date())?.status || 'Em crescimento', 18, true))}<div><b>${x.titulo}</b>${det ? h`<p class="menor">${det}</p>` : ''}</div></div><p class="devolutiva">${t}</p>
-  ${l ? h`<div class="timer-novo"><b>Quer um timer?</b><p>${l.titulo}</p><label class="campo curto"><span>Daqui a</span><select name="min">${opcoes(tempos.map(m => [String(m), m === 60 ? '1 hora' : m === 90 ? '1 hora e meia' : `${m} min`]), String(falta))}</select></label></div><div class="acoes"><button class="bt forte" value="timer">Ligar o timer</button><button class="bt" value="ok">Agora não</button></div><p class="menor">O timer toca com o app aberto na tela. Com o celular bloqueado, ele ainda não avisa.</p>` : h`<div class="acoes"><button class="bt forte" value="ok">Pronto</button></div>`}`,
-    async (d, bt) => { if (bt === 'timer') { prepararSom(); await ligarTimer(l.titulo, l.detalhe, +d.get('min')); } });
+  ${l ? h`<div class="timer-novo"><b>Quer um timer?</b><p>${l.titulo}</p><label class="campo curto"><span>Daqui a</span><select name="min">${opcoes(tempos.map(m => [String(m), m === 60 ? '1 hora' : m === 90 ? '1 hora e meia' : `${m} min`]), String(falta))}</select></label></div><div class="acoes"><button class="bt forte" value="timer">Ligar o timer</button><button class="bt" value="ok">Agora não</button></div><p class="menor">${avisoTimer()}</p>` : h`<div class="acoes"><button class="bt forte" value="ok">Pronto</button></div>`}${ligado() ? h`<button class="bt leve" value="agente">Perguntar ao agente sobre isso</button>` : ''}`,
+    async (d, bt) => { if (bt === 'timer') { prepararSom(); await ligarTimer(l.titulo, l.detalhe, +d.get('min')); } if (bt === 'agente') document.dispatchEvent(new CustomEvent('perguntar', { detail: `Acabei de anotar: ${x.titulo.toLowerCase()}. O que eu observo agora?` })); });
 }
 export const ligarTimer = (titulo, detalhe, min) => mudar(e => { const q = Date.now() + min * 6e4; e.tarefas.push({ id: novoId(), chave: 'manual', titulo, detalhe, quando: iso(new Date(q)), timer: q, status: 'aberta', criadaEm: iso(new Date()), versoes: [] }); });
 /** Timer solto, para qualquer coisa. */
 export function timerLivre() {
-  abrir('Novo timer', h`${linhaTexto('titulo', 'Para quê', '', 'placeholder="Ex.: tirar o pão do forno"')}<div class="campo curto">${numero('min', 'Daqui a quantos minutos', 30)}</div><p class="menor">O timer toca com o app aberto na tela.</p><div class="acoes"><button class="bt forte">Ligar o timer</button></div>`,
+  abrir('Novo timer', h`${linhaTexto('titulo', 'Para quê', '', 'placeholder="Ex.: tirar o pão do forno"')}<div class="campo curto">${numero('min', 'Daqui a quantos minutos', 30)}</div><p class="menor">${avisoTimer()}</p><div class="acoes"><button class="bt forte">Ligar o timer</button></div>`,
     async d => { const m = n(d.get('min')); if (!(m > 0 && m <= 1440)) return 'Escolha entre 1 e 1.440 minutos.'; prepararSom(); await ligarTimer(d.get('titulo').trim() || 'Timer', '', m); });
 }
 /** O tempo acabou: mostra o que fazer agora. */
