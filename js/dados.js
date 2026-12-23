@@ -1,6 +1,7 @@
 // Guarda tudo no aparelho (IndexedDB). Cada mudança lê a versão mais nova,
 // altera e grava em uma única operação: duas abas abertas não se atropelam.
-import { sincronizarTarefas } from './regras.js';
+import { data } from './util.js';
+import { sincronizarTarefas, ordenar, fornadaAtual, proximaFornada } from './regras.js';
 
 export const FORMATO = 1;
 let db, atual = null;
@@ -57,6 +58,38 @@ export async function mudar(fn, quieto = false) {
 
 const EM = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/, ID = /^[\w-]+$/, obj = x => !!x && typeof x === 'object' && !Array.isArray(x), txt = x => typeof x === 'string';
 export const enderecoValido = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') && !x.username; } catch { return false; } };
+const eventoRuim = e => !obj(e) || !ID.test(e.id) || !txt(e.tipo) || !txt(e.titulo) || !EM.test(e.quando) || !obj(e.dados) || e.dados.fotoId != null && !ID.test(e.dados.fotoId) || !Array.isArray(e.versoes);
+const fotosRuins = f => f !== undefined && (!obj(f) || Object.entries(f).some(([k, v]) => !ID.test(k) || !txt(v) || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)));
+/** Confere um arquivo de registros para juntar ao caderno. Devolve o motivo da recusa ou texto vazio. */
+export function validarRegistros(j) {
+  if (!(j.formato <= FORMATO)) return 'Este arquivo foi feito para uma versão mais nova do aplicativo.';
+  if (!Array.isArray(j.eventos) || !j.eventos.length || j.eventos.some(e => eventoRuim(e) || !['levain', 'massa'].includes(e.sujeito) || e.texto != null && !txt(e.texto))) return 'Há registros com formato inválido no arquivo.';
+  return fotosRuins(j.fotos) ? 'Há fotos com formato inválido no arquivo.' : '';
+}
+/** O pão do caderno que recebe os registros do arquivo: o de mesmo número ou o que está em andamento. */
+const paoQueRecebe = (e, j) => e.fornadas.find(f => f.id === j.fornadaId) || fornadaAtual(e);
+/** Compara cada registro do arquivo com o caderno: igual (já entrou), parecido (mesmo assunto em horário próximo) ou novo. */
+export function comparar(j) {
+  const pao = paoQueRecebe(atual, j)?.id, assunto = x => [x.tipo, x.dados.passo, x.dados.para, x.dados.lugar].join();
+  return ordenar(j.eventos).map(x => {
+    const perto = y => !y.anulado && y.sujeito === x.sujeito && (x.sujeito === 'levain' || y.fornadaId === pao) && assunto(y) === assunto(x) && Math.abs(data(y.quando) - data(x.quando)) <= (x.precisao === 'exata' ? 30 : 90) * 6e4;
+    return { x, igual: atual.eventos.some(y => y.id === x.id), parecido: atual.eventos.find(perto) };
+  });
+}
+/** Acrescenta ao caderno só os registros escolhidos. O que já estava lá não muda, e a versão de antes fica guardada. */
+export async function juntar(j, ids) {
+  const novos = structuredClone(j.eventos.filter(x => ids.includes(x.id) && !atual.eventos.some(y => y.id === x.id))), novo = structuredClone(atual);
+  let f = paoQueRecebe(novo, j);
+  if (!f && novos.some(x => x.sujeito === 'massa')) novo.fornadas.push(f = { id: proximaFornada(novo), nome: 'Meu pão', farinha: '', hidratacaoLevain: 100, ingredientes: [] });
+  if (!novo.levain && novos.some(x => x.sujeito === 'levain')) novo.levain = { tipo: 'Não informado', origem: '' };
+  for (const x of novos) if (x.sujeito === 'massa') x.fornadaId = f.id;
+  novo.eventos.push(...novos); sincronizarTarefas(novo, new Date()); novo.rev = (atual.rev || 0) + 1;
+  const tx = db.transaction(['caderno', 'fotos'], 'readwrite'), c = tx.objectStore('caderno');
+  for (const x of novos) if (j.fotos?.[x.dados.fotoId]) tx.objectStore('fotos').put(j.fotos[x.dados.fotoId], x.dados.fotoId);
+  c.put(atual, 'antes-da-importacao'); c.put(novo, 'estado');
+  await terminar(tx); atual = novo; canal?.postMessage('mudou'); avisar();
+  return novos.length;
+}
 /** Confere um arquivo antes de aceitar. Devolve o motivo da recusa ou texto vazio. */
 export function validar(j) {
   if (!obj(j) || j.app !== 'atelie-do-levain') return 'Este arquivo não é uma cópia do Ateliê do Levain.';
@@ -64,13 +97,13 @@ export function validar(j) {
   if (!obj(j.perfil) || !txt(j.perfil.nome) || !txt(j.perfil.cidade) || !['eventos', 'fornadas', 'tarefas', 'mensagens'].every(k => Array.isArray(j[k]))) return 'O arquivo está incompleto.';
   if (!Number.isFinite(j.perfil.temperatura)) return 'O arquivo não traz a temperatura da cozinha.';
   if (j.levain != null && !obj(j.levain)) return 'O perfil do levain está com formato inválido no arquivo.';
-  if (j.eventos.some(e => !obj(e) || !ID.test(e.id) || !txt(e.tipo) || !txt(e.titulo) || !EM.test(e.quando) || !obj(e.dados) || e.dados.fotoId != null && !ID.test(e.dados.fotoId) || !Array.isArray(e.versoes))) return 'Há registros com formato inválido no arquivo.';
+  if (j.eventos.some(eventoRuim)) return 'Há registros com formato inválido no arquivo.';
   if (j.fornadas.some(f => !obj(f) || !ID.test(f.id) || !txt(f.nome) || !Array.isArray(f.ingredientes) || f.ingredientes.some(i => !obj(i) || !txt(i.nome) || !Number.isFinite(i.g)))) return 'Há fornadas com formato inválido no arquivo.';
   if (j.tarefas.some(t => !obj(t) || !ID.test(t.id) || !txt(t.titulo) || !Array.isArray(t.versoes) || t.quando != null && !EM.test(t.quando))) return 'Há tarefas com formato inválido no arquivo.';
   if (j.mensagens.some(m => !obj(m) || !ID.test(m.id) || !txt(m.texto) || m.opcoes != null && !Array.isArray(m.opcoes))) return 'Há mensagens com formato inválido no arquivo.';
   if (j.links !== undefined && (!Array.isArray(j.links) || j.links.some(l => !obj(l) || !ID.test(l.id) || !txt(l.nome) || !txt(l.url) || (l.receita !== undefined && !txt(l.receita)) || !enderecoValido(l.url)))) return 'Há links com formato inválido no arquivo.';
   if (j.tutoriais !== undefined && (!Array.isArray(j.tutoriais) || j.tutoriais.some(t => !obj(t) || !ID.test(t.id) || !txt(t.titulo) || !txt(t.texto) || !Array.isArray(t.links) || !t.links.every(txt)))) return 'Há tutoriais com formato inválido no arquivo.';
-  if (j.fotos !== undefined && (!obj(j.fotos) || Object.entries(j.fotos).some(([k, v]) => !ID.test(k) || !txt(v) || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)))) return 'Há fotos com formato inválido no arquivo.';
+  if (fotosRuins(j.fotos)) return 'Há fotos com formato inválido no arquivo.';
   return '';
 }
 
