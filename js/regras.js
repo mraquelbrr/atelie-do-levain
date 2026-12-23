@@ -1,6 +1,6 @@
 // O que o app conclui a partir dos registros. Nada aqui é guardado como fato:
 // se um registro for corrigido, a etapa, o status e as tarefas são recalculados.
-import { data, iso, dia, somaMin, somaDias, hora, novoId, num, diaRelativo } from './util.js';
+import { data, iso, dia, somaMin, somaDias, hora, novoId, num, diaRelativo, duracao } from './util.js';
 
 export const ETAPAS = [
   { id: 'mistura', nome: 'Mistura', proximo: 'Começar as dobras', detalhe: 'Depois que a farinha absorver a água, as dobras dão força à massa.', verificar: 'Conferir se não sobrou farinha seca' },
@@ -41,36 +41,68 @@ export const NIVEIS = { mesmo: 'Ainda no nível da marca', cresceu: 'Cresceu', d
 export const nivelTexto = d => !d.nivel ? 'Nível não anotado' : d.nivel === 'cresceu' && d.pct ? `Cresceu cerca de ${num(d.pct)}%` : NIVEIS[d.nivel];
 export const proporcao = d => d.subtipo === 'conversao' ? '' : d.levain && d.farinha && d.agua ? `1:${num(d.farinha / d.levain)}:${num(d.agua / d.levain)}` : d.proporcao || '';
 
+export const LUGARES = { fora: 'Fora da geladeira', geladeira: 'Na geladeira' };
+/** Períodos do levain dentro e fora da geladeira, em ordem. Antes do primeiro registro, ele só podia estar no outro lugar. */
+function periodos(e) {
+  const l = [];
+  for (const x of ativos(e, x => x.tipo === 'local' && x.sujeito === 'levain')) {
+    if (!l.length) l.push({ lugar: x.dados.lugar === 'geladeira' ? 'fora' : 'geladeira', desde: null });
+    if (l[l.length - 1].lugar !== x.dados.lugar) l.push({ lugar: x.dados.lugar, desde: x });
+  }
+  return l;
+}
+/** Onde o levain estava em um momento (texto iso) e há quanto tempo. Nulo se nada foi anotado. */
+export function lugarEm(e, quando) {
+  const p = periodos(e).filter(p => !p.desde || p.desde.quando <= quando).pop(); if (!p) return null;
+  const { lugar, desde } = p;
+  return { lugar, desde, tempo: desde && desde.precisao !== 'dia' ? `${desde.precisao === 'aprox' ? 'cerca de ' : ''}${duracao((data(quando) - data(desde.quando)) / 6e4)}` : '' };
+}
+/** Quanto tempo ele passou em cada lugar desde a última alimentação. */
+function temposDesde(e, alim, agora) {
+  const p = periodos(e), ini = alim.quando, fim = iso(agora), soma = { fora: 0, geladeira: 0 };
+  if (!p.length || alim.precisao === 'dia' || p.some(x => x.desde?.precisao === 'dia' && x.desde.quando.slice(0, 10) >= ini.slice(0, 10))) return null;
+  p.forEach((x, i) => {
+    const a = x.desde && x.desde.quando > ini ? x.desde.quando : ini, b = p[i + 1] && p[i + 1].desde.quando < fim ? p[i + 1].desde.quando : fim;
+    if (b > a) soma[x.lugar] += (data(b) - data(a)) / 6e4;
+  });
+  return soma;
+}
+
 export function levain(e, agora) {
   if (!e.levain) return null;
   const alim = ativos(e, x => x.tipo === 'alimentacao').pop() || null;
   const obs = ativos(e, x => x.tipo === 'obs-levain' && (!alim || x.quando >= alim.quando));
   const nivel = obs.filter(x => x.dados.nivel).pop() || null, ultimo = obs[obs.length - 1] || alim;
   const h = x => (agora - data(x.quando)) / 36e5;
+  const lugar = lugarEm(e, iso(agora)), frio = lugar?.lugar === 'geladeira', mudou = lugar?.desde?.quando || '';
+  // No frio tudo anda mais devagar, então uma anotação feita já na geladeira vale por mais tempo.
+  const validade = frio && nivel && nivel.quando >= mudou ? 12 : 5;
   let status = 'Em observação', porque = 'Ainda não há alimentação registrada.';
   if (alim) {
     const d = nivel?.dados;
-    if (nivel && h(nivel) > 5) porque = 'A última anotação de nível tem mais de 5 horas. Vale olhar de novo.';
+    if (nivel && h(nivel) > validade) porque = `A última anotação de nível tem mais de ${validade} horas. Vale olhar de novo.`;
     else if (d?.nivel === 'baixou') { status = 'Após o pico'; porque = 'Você anotou que ele cresceu e depois baixou.'; }
     else if (d?.nivel === 'dobrou' || d?.pct >= 75) { status = 'Próximo do pico'; porque = `Você anotou: ${nivelTexto(d).toLowerCase()}.`; }
     else if (d?.nivel === 'cresceu') { status = 'Em crescimento'; porque = 'Você já anotou crescimento depois da última alimentação.'; }
     else if (h(alim) < 3) { status = 'Recém-alimentado'; porque = 'Faz menos de 3 horas que ele comeu. Pouco ou nenhum crescimento agora é esperado.'; }
     else porque = nivel ? 'O nível ainda não subiu nas suas anotações. Continue olhando.' : 'Já passou algum tempo desde a alimentação e falta anotar o nível.';
   }
-  let proxima = null;
+  let proxima = null, base = '';
   if (ultimo) {
-    // Conferência sugerida, não previsão: 1 hora em cozinha quente, 2 nas demais. À noite, fica para as 7h.
-    proxima = somaMin(data(ultimo.quando), e.perfil.temperatura >= 26 ? 60 : 120);
+    // Conferência sugerida, não previsão: 1 hora em cozinha quente, 2 nas demais. Na geladeira, 12. À noite, fica para as 7h.
+    base = mudou > ultimo.quando ? mudou : ultimo.quando;
+    proxima = somaMin(data(base), frio ? 720 : e.perfil.temperatura >= 26 ? 60 : 120);
+    if (frio) base += '|geladeira';
     const m = proxima.getHours() * 60 + proxima.getMinutes();
     if (m >= 1410 || m < 390) { if (m >= 1410) proxima = somaDias(proxima, 1); proxima.setHours(7, 0, 0, 0); }
   }
-  return { alim, obs, nivel, ultimo, status, porque, proxima };
+  return { alim, obs, nivel, ultimo, status, porque, proxima, base, lugar, tempos: alim && temposDesde(e, alim, agora) };
 }
 
 /** Mantém uma tarefa automática por assunto, sem mexer no que a pessoa adiou ou corrigiu. */
 export function sincronizarTarefas(e, agora) {
   const quer = [], L = levain(e, agora), f = fornadaAtual(e), t0 = iso(agora);
-  if (L?.ultimo) quer.push({ chave: 'levain', ref: L.ultimo.id, base: L.ultimo.quando, titulo: 'Observar o levain', detalhe: 'Veja o nível em relação à marca, as bolhas e o cheiro.', quando: iso(L.proxima) });
+  if (L?.ultimo) quer.push({ chave: 'levain', ref: L.ultimo.id, base: L.base, titulo: 'Observar o levain', detalhe: L.lugar?.lugar === 'geladeira' ? 'Mesmo na geladeira ele pode crescer e baixar. Veja o nível, as bolhas e o cheiro.' : 'Veja o nível em relação à marca, as bolhas e o cheiro.', quando: iso(L.proxima) });
   if (f) {
     const s = fornada(e, f), ref = `${f.id}|${s.etapa.id}|${s.rodadas}|${s.movimentos}|${s.notas.filter(x => x.tipo === 'obs-massa').pop()?.id || ''}`, nivel = s.i * 1000 + s.rodadas * 10 + s.movimentos;
     const falta = 4 - s.movimentos;
@@ -91,7 +123,7 @@ export function sincronizarTarefas(e, agora) {
     if (!t) e.tarefas.push({ id: novoId(), ...q, status: 'aberta', criadaEm: t0, versoes: [] });
     else {
       if (t.status !== 'aberta' && t.porRegistro) { t.status = 'aberta'; delete t.porRegistro; delete t.fechadaEm; }
-      if (t.base !== q.base) { t.base = q.base; if (!t.versoes.length) t.quando = q.quando; }
+      if (t.base !== q.base) { t.base = q.base; if (!t.versoes.length) { t.quando = q.quando; t.detalhe = q.detalhe; } }
     }
   }
 }

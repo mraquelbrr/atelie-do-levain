@@ -34,6 +34,13 @@ export const quandoTexto = (ev, agora) => {
   if (ev.precisao === 'dia') return `${d}, hora não anotada`;
   return `${d}, ${ev.precisao === 'aprox' ? 'por volta das ' : ''}${hora(ev.quando)}`;
 };
+/** Duração arredondada para baixo, de 5 em 5 minutos na primeira hora e depois de 10 em 10. */
+export function duracao(min) {
+  if (min < 5) return 'poucos minutos';
+  if (min < 60) return `${Math.floor(min / 5) * 5} min`;
+  const h = Math.floor(min / 60), m = Math.floor(min % 60 / 10) * 10;
+  return h >= 72 ? `${Math.floor(h / 24)} dias` : `${h} h${m ? ` ${m} min` : ''}`;
+}
 export const num = (x, casas = 1) => Number(x).toLocaleString('pt-BR', { maximumFractionDigits: casas });
 export const normal = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[“”‘’"']/g, ' ').replace(/\s+/g, ' ').trim();
 

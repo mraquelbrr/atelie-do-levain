@@ -3,7 +3,7 @@ import { h, cru, iso, dia, data, somaMin, somaDias, novoId, num, quandoTexto, re
 import { estado, mudar, enderecoValido, guardarFoto, tirarFoto } from './dados.js';
 import { preparar, mostrar } from './fotos.js';
 import { TERMOS } from './termos.js';
-import { ETAPAS, NIVEIS, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
+import { ETAPAS, NIVEIS, LUGARES, lugarEm, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
 
 const $ = document.getElementById('folha');
 let voltar = null;
@@ -29,11 +29,17 @@ function abrir(titulo, corpo, enviar, aoMudar) {
   return f;
 }
 const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
-const quando = (v = iso(new Date()), rot = 'Quando') => h`<label class="campo"><span>${rot}</span><input type="datetime-local" name="quando" value="${v}" required></label>`;
+const quando = (v = iso(new Date()), rot = 'Quando', nome = 'quando') => h`<label class="campo"><span>${rot}</span><input type="datetime-local" name="${nome}" value="${v}" required></label>`;
 const numero = (nome, rot, v, extra = '') => h`<label class="campo"><span>${rot}</span><input name="${nome}" inputmode="decimal" value="${v ?? ''}" autocomplete="off" ${cru(extra)}></label>`;
 const texto = (v = '', rot = 'Observação (opcional)') => h`<label class="campo"><span>${rot}</span><textarea name="texto" rows="3" maxlength="600">${v}</textarea></label>`;
 const opcoes = (l, v) => l.map(([k, r]) => h`<option value="${k}" ${k === v ? cru('selected') : ''}>${r}</option>`);
 const niveis = v => h`<fieldset><legend>Nível em relação à marca do pote</legend>${[...Object.entries(NIVEIS), ['', 'Não olhei o nível']].map(([k, r]) => h`<label class="opcao"><input type="radio" name="nivel" value="${k}" ${k === (v ?? '') ? cru('checked') : ''}>${r}</label>`)}</fieldset>`;
+const aproximado = nome => h`<label class="opcao"><input type="checkbox" name="${nome}"> Horário aproximado</label>`;
+const lugarAgora = () => lugarEm(estado(), iso(new Date()));
+const lugares = (atual, rot) => h`<fieldset><legend>${rot}</legend>${[...Object.entries(LUGARES), ...(atual ? [] : [['', 'Prefiro não anotar']])].map(([k, r]) => h`<label class="opcao"><input type="radio" name="lugar" value="${k}" ${k === (atual || '') ? cru('checked') : ''}>${r}</label>`)}</fieldset>`;
+const eventoLugar = (lugar, q, aprox, texto = '') => novoEvento({ tipo: 'local', sujeito: 'levain', quando: q, precisao: aprox ? 'aprox' : 'exata', titulo: `Levain ${LUGARES[lugar].toLowerCase()}`, texto, dados: { lugar } });
+/** Uma mudança nova não pode ser anterior à última que já está no caderno. */
+const conferirMudanca = q => { const u = lugarAgora(); return u?.desde && q <= u.desde.quando ? `O caderno diz que ele está ${LUGARES[u.lugar].toLowerCase()} desde ${quandoTexto(u.desde, new Date())}. Escolha um horário depois desse ou corrija aquele registro.` : ''; };
 const conferirQuando = q => !q ? 'Preencha a data e a hora.' : q > iso(somaMin(new Date(), 5)) ? 'Esse horário ainda não chegou.' : '';
 
 const campoFoto = rot => h`<label class="campo"><span>${rot}</span><input type="file" name="foto" accept="image/*"></label><img class="previa" alt="Prévia da foto escolhida" hidden>`;
@@ -71,17 +77,32 @@ const marcar = tid => mudar(e => { const t = e.tarefas.find(t => t.id === tid); 
 
 export function observar(tid) {
   if (!estado().levain) return perfilLevain();
-  abrir('Observar o levain', h`${niveis()}<div data-pct>${numero('pct', 'Quanto cresceu, em % (opcional)', '', 'placeholder="Ex.: 30"')}</div><label class="opcao"><input type="checkbox" name="bolhas"> Vi bolhas</label>${texto('', 'Cheiro, textura ou outra observação (opcional)')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte" value="guardar">Guardar observação</button>${soMarcar(tid)}</div>`,
+  const atual = lugarAgora()?.lugar || '';
+  abrir('Observar o levain', h`${lugares(atual, 'Onde ele está agora')}<div data-desde>${quando(undefined, 'Desde quando', 'desde')}${aproximado('desdeAprox')}</div>${niveis()}<div data-pct>${numero('pct', 'Quanto cresceu, em % (opcional)', '', 'placeholder="Ex.: 30"')}</div><label class="opcao"><input type="checkbox" name="bolhas"> Vi bolhas</label>${texto('', 'Cheiro, textura ou outra observação (opcional)')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte" value="guardar">Guardar observação</button>${soMarcar(tid)}</div>`,
     async (d, b) => {
       if (b === 'marcar') return void await marcar(tid);
       const q = d.get('quando'), er = conferirQuando(q); if (er) return er;
+      const lugar = d.get('lugar'), mudou = lugar && lugar !== atual, desde = d.get('desde');
+      if (mudou) { const e2 = conferirQuando(desde) || (desde > q ? 'A mudança de lugar precisa ser antes da observação.' : '') || conferirMudanca(desde); if (e2) return e2; }
       const pct = d.get('nivel') === 'cresceu' && d.get('pct') ? n(d.get('pct')) : null;
       if (d.get('nivel') === 'cresceu' && d.get('pct') && !(pct > 0 && pct <= 400)) return 'O crescimento precisa ser um número entre 1 e 400.';
       const arq = d.get('foto'), dados = { nivel: d.get('nivel') || null }; if (pct) dados.pct = pct; if (d.get('bolhas')) dados.bolhas = true;
-      if (!dados.nivel && !dados.bolhas && !d.get('texto').trim() && !arq?.size) return 'Anote pelo menos uma coisa: nível, bolhas, texto ou foto.';
-      const gravar = fotoId => mudar(e => { if (fotoId) dados.fotoId = fotoId; e.eventos.push(novoEvento({ tipo: 'obs-levain', sujeito: 'levain', quando: q, titulo: dados.nivel ? nivelTexto(dados) : dados.bolhas ? 'Bolhas no levain' : 'Observação do levain', texto: d.get('texto').trim(), dados })); });
+      const viu = dados.nivel || dados.bolhas || d.get('texto').trim() || arq?.size;
+      if (!viu && !mudou) return 'Anote pelo menos uma coisa: lugar, nível, bolhas, texto ou foto.';
+      const gravar = fotoId => mudar(e => { if (mudou) e.eventos.push(eventoLugar(lugar, desde, d.get('desdeAprox'))); if (!viu) return; if (fotoId) dados.fotoId = fotoId; e.eventos.push(novoEvento({ tipo: 'obs-levain', sujeito: 'levain', quando: q, titulo: dados.nivel ? nivelTexto(dados) : dados.bolhas ? 'Bolhas no levain' : 'Observação do levain', texto: d.get('texto').trim(), dados })); });
       if (arq?.size) return comFoto(arq, gravar); await gravar();
-    }, f => { previa(f); f.querySelector('[data-pct]').hidden = new FormData(f).get('nivel') !== 'cresceu'; });
+    }, f => { previa(f); const d = new FormData(f), l = d.get('lugar'); f.querySelector('[data-pct]').hidden = d.get('nivel') !== 'cresceu'; f.querySelector('[data-desde]').hidden = !l || l === atual; });
+}
+
+/** Anota que o levain entrou ou saiu da geladeira, inclusive depois do acontecido. */
+export function mudarLugar() {
+  if (!estado().levain) return perfilLevain();
+  const atual = lugarAgora()?.lugar, para = atual === 'geladeira' ? 'fora' : 'geladeira';
+  abrir(!atual ? 'Onde o levain está' : para === 'fora' ? 'Tirar da geladeira' : 'Colocar na geladeira', h`${atual ? '' : lugares('geladeira', 'Ele está agora')}${quando(undefined, !atual ? 'Desde quando' : para === 'fora' ? 'Quando saiu' : 'Quando entrou')}${aproximado('aprox')}<p class="menor">Se você esqueceu de anotar na hora, coloque aqui o horário em que aconteceu.</p>${texto()}<div class="acoes"><button class="bt forte">Guardar</button></div>`,
+    async d => {
+      const q = d.get('quando'), er = conferirQuando(q) || conferirMudanca(q); if (er) return er;
+      await mudar(e => { e.eventos.push(eventoLugar(atual ? para : d.get('lugar'), q, d.get('aprox'), d.get('texto').trim())); });
+    });
 }
 
 export function etapa(dizer, tid) {
@@ -101,7 +122,8 @@ const linhaTexto = (nome, rot, v = '', extra = '') => h`<label class="campo"><sp
 const peso = v => { if (!String(v ?? '').trim()) return null; const x = n(v); return x > 0 && x <= 20000 ? x : NaN; };
 const PESO_RUIM = 'Confira os pesos: eles precisam ser números maiores que zero.';
 
-export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], ['Adicionar foto', () => foto('levain')], ['Editar os dados do levain', perfilLevain]]);
+const rotuloLugar = () => { const l = lugarAgora()?.lugar; return !l ? 'Anotar onde ele está' : l === 'geladeira' ? 'Tirar da geladeira' : 'Colocar na geladeira'; };
+export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], [rotuloLugar(), mudarLugar], ['Adicionar foto', () => foto('levain')], ['Editar os dados do levain', perfilLevain]]);
 export function perfilLevain() {
   const l = estado().levain, tipos = ['Líquido', 'Sólido', 'Desidratado', 'Não informado'];
   abrir(l ? 'Dados do levain' : 'Adicionar meu levain', h`${linhaTexto('nome', 'Nome dele (opcional)', l?.nome)}<label class="campo"><span>Consistência</span><select name="tipo">${opcoes(tipos.map(x => [x, x === 'Não informado' ? 'Não sei' : x]), l?.tipo || 'Não informado')}</select></label>${linhaTexto('origem', 'De onde veio (opcional)', l?.origem, 'placeholder="Ex.: ganhei de uma amiga"')}<label class="campo"><span>Com você desde (opcional)</span><input type="date" name="desde" max="${dia(new Date())}" value="${l?.recebidoEm || ''}"></label>${linhaTexto('farinha', 'Farinha que ele come (opcional)', l?.farinha, 'placeholder="Ex.: farinha branca comum"')}<div class="acoes"><button class="bt forte">${l ? 'Guardar mudanças' : 'Guardar meu levain'}</button></div>`,
@@ -115,16 +137,18 @@ export function perfilLevain() {
     });
 }
 export function alimentar() {
-  abrir('Registrar uma alimentação', h`<div class="tres">${numero('levain', 'Levain (g)')}${numero('farinha', 'Farinha (g)')}${numero('agua', 'Água (g)')}</div><p class="menor" data-prop aria-live="polite"></p>${linhaTexto('tipoFarinha', 'Qual farinha (opcional)', estado().levain?.farinha)}${quando()}${texto()}<div class="acoes"><button class="bt forte">Guardar alimentação</button></div>`,
+  const atual = lugarAgora()?.lugar || '';
+  abrir('Registrar uma alimentação', h`<div class="tres">${numero('levain', 'Levain (g)')}${numero('farinha', 'Farinha (g)')}${numero('agua', 'Água (g)')}</div><p class="menor" data-prop aria-live="polite"></p>${linhaTexto('tipoFarinha', 'Qual farinha (opcional)', estado().levain?.farinha)}${quando()}${lugares(atual, 'Depois de comer, ele ficou')}${texto()}<div class="acoes"><button class="bt forte">Guardar alimentação</button></div>`,
     async d => {
       const er = conferirQuando(d.get('quando')); if (er) return er;
       const g = { levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }; if (Object.values(g).some(Number.isNaN)) return PESO_RUIM;
-      const tf = d.get('tipoFarinha').trim(), t = d.get('texto').trim();
-      await mudar(e => { e.eventos.push(novoEvento({ tipo: 'alimentacao', sujeito: 'levain', quando: d.get('quando'), titulo: `Alimentação${proporcao(g) ? ' ' + proporcao(g) : ''}`, texto: [tf && `Farinha: ${tf}.`, t].filter(Boolean).join(' '), dados: { subtipo: 'rotina', ...g, temperatura: e.perfil.temperatura } })); });
+      const tf = d.get('tipoFarinha').trim(), t = d.get('texto').trim(), lugar = d.get('lugar'), mudou = lugar && lugar !== atual;
+      if (mudou) { const e2 = conferirMudanca(d.get('quando')); if (e2) return e2; }
+      await mudar(e => { if (mudou) e.eventos.push(eventoLugar(lugar, d.get('quando'))); e.eventos.push(novoEvento({ tipo: 'alimentacao', sujeito: 'levain', quando: d.get('quando'), titulo: `Alimentação${proporcao(g) ? ' ' + proporcao(g) : ''}`, texto: [tf && `Farinha: ${tf}.`, t].filter(Boolean).join(' '), dados: { subtipo: 'rotina', ...g, temperatura: e.perfil.temperatura } })); });
     }, f => { const d = new FormData(f), p = proporcao({ levain: peso(d.get('levain')), farinha: peso(d.get('farinha')), agua: peso(d.get('agua')) }); f.querySelector('[data-prop]').textContent = p ? `Proporção ${p} (levain, farinha, água).` : 'Se não souber algum peso, deixe em branco.'; });
 }
 
-export const maisHoje = dizer => { const e = estado(), f = fornadaAtual(e); menu('Adicionar', [...(e.levain ? [['Alimentação do levain', alimentar], ['Observação do levain', () => observar()], ['Foto do levain', () => foto('levain')]] : [['Meu levain', perfilLevain]]), ...(f ? [['Etapa do pão', () => etapa(dizer)], ['Anotação no diário do pão', () => diario(f.id)], ['Foto do pão', () => foto(f.id)]] : [['Um pão', () => fichaFornada()]])]); };
+export const maisHoje = dizer => { const e = estado(), f = fornadaAtual(e); menu('Adicionar', [...(e.levain ? [['Alimentação do levain', alimentar], ['Observação do levain', () => observar()], [`Levain: ${rotuloLugar().toLowerCase()}`, mudarLugar], ['Foto do levain', () => foto('levain')]] : [['Meu levain', perfilLevain]]), ...(f ? [['Etapa do pão', () => etapa(dizer)], ['Anotação no diário do pão', () => diario(f.id)], ['Foto do pão', () => foto(f.id)]] : [['Um pão', () => fichaFornada()]])]); };
 export function maisFornada(dizer) {
   const f = fornadaAtual(estado());
   return !f ? fichaFornada() : menu(`Adicionar em ${f.nome}`, [['Registrar uma etapa', () => etapa(dizer)], ['Escrever no diário', () => diario(f.id)], ['Adicionar foto', () => foto(f.id)], ['Editar nome e ingredientes', () => fichaFornada(f.id)], ['Adicionar outro pão', () => fichaFornada()]]);
@@ -197,6 +221,7 @@ export function corrigirRegistro(id) {
     : t === 'rodada' ? h`<div class="campo curto">${numero('numero', 'Número da rodada', d.numero)}</div><label class="opcao"><input type="checkbox" name="ultima" ${d.ultima ? cru('checked') : ''}> Foi a última rodada</label>`
     : t === 'movimento' ? h`<div class="campo curto">${numero('numero', 'Movimento da rodada (1 a 4)', d.numero)}</div>`
     : t === 'etapa' ? h`<label class="campo"><span>A massa passou para</span><select name="para">${opcoes(PARA, d.para)}</select></label>`
+    : t === 'local' ? h`<label class="campo"><span>Lugar</span><select name="lugar">${opcoes(Object.entries(LUGARES), d.lugar)}</select></label>`
     : t === 'temperatura' ? h`<div class="campo curto">${numero('valor', 'Temperatura em °C', num(d.valor))}</div>` : '';
   const agora = new Date();
   const f = abrir('Corrigir registro', h`<p><b>${x.titulo}</b></p>${campos}${quando(x.quando)}<label class="campo"><span>Sobre o horário</span><select name="precisao">${opcoes([['exata', 'É o horário certo'], ['aprox', 'É aproximado'], ['dia', 'Só sei o dia']], x.precisao)}</select></label>${texto(x.texto, 'Observação')}
@@ -211,6 +236,7 @@ export function corrigirRegistro(id) {
       if (t === 'rodada') { const y = n(v.get('numero')); if (!Number.isInteger(y) || y < 1 || y > 12) return 'O número da rodada precisa estar entre 1 e 12.'; nd.numero = y; nd.ultima = !!v.get('ultima'); titulo = `Rodada ${y} de dobras concluída`; }
       if (t === 'movimento') { const y = n(v.get('numero')); if (![1, 2, 3, 4].includes(y)) return 'Uma rodada tem movimentos de 1 a 4.'; nd.numero = y; titulo = x.titulo.replace(/^\d+/, y); }
       if (t === 'etapa' && v.get('para') !== d.para) { nd.para = v.get('para'); titulo = TIT[nd.para] || `Massa em ${ETAPAS.find(z => z.id === nd.para).nome.toLowerCase()}`; }
+      if (t === 'local' && v.get('lugar') !== d.lugar) { nd.lugar = v.get('lugar'); titulo = `${x.sujeito === 'massa' ? 'Massa' : 'Levain'} ${LUGARES[nd.lugar].toLowerCase()}`; }
       if (t === 'temperatura') { const y = n(v.get('valor')); if (!(y >= 0 && y <= 50)) return 'Digite uma temperatura entre 0 e 50 °C.'; nd.valor = y; titulo = `Cozinha a ${num(y)} °C`; }
       const m = { titulo, quando: v.get('quando'), precisao: v.get('precisao'), texto: v.get('texto').trim(), dados: nd };
       if (JSON.stringify([m.titulo, m.quando, m.precisao, m.texto, m.dados]) === JSON.stringify([x.titulo, x.quando, x.precisao, x.texto, x.dados])) return;
