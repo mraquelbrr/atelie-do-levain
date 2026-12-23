@@ -1,6 +1,6 @@
 // Monta o HTML de cada área a partir do caderno. Não altera dados.
 import { h, cru, hora, dia, diaLongo, diaCurto, diaRelativo, data, iso, quandoTexto, num, rede, duracao } from './util.js';
-import { ETAPAS, ativos, ordenar, fornada, fornadaAtual, hidratacao, levain, LUGARES, lugarEm, nivelTexto, proporcao, tarefas, horaTarefa, passos, saudacao, mensagemDoDia } from './regras.js';
+import { ETAPAS, ativos, ordenar, fornada, fornadaAtual, hidratacao, levain, chamar, noGenero, LUGARES, lugarEm, nivelTexto, proporcao, tarefas, horaTarefa, passos, saudacao, mensagemDoDia } from './regras.js';
 import { TERMOS } from './termos.js';
 import { CARIMBO, RAMO, desenharPote } from './desenhos.js';
 
@@ -61,27 +61,28 @@ function pote(L) {
   return cru(desenharPote(L.status, alt, !!d?.bolhas));
 }
 const avisoMofo = bt('sos', 'Vi mofo ou cor estranha', 'leve mofo');
-const btLugar = (L, classe = '') => bt('lugar', !L.lugar ? 'Anotar onde ele está' : L.lugar.lugar === 'geladeira' ? 'Tirar da geladeira' : 'Colocar na geladeira', classe);
+const btLugar = (L, l, classe = '') => bt('lugar', !L.lugar ? noGenero(l, 'Anotar onde ele está') : L.lugar.lugar === 'geladeira' ? 'Tirar da geladeira' : 'Colocar na geladeira', classe);
 const ondeEsta = (L, agora) => { const l = L.lugar; return !l ? 'Não anotado' : h`${LUGARES[l.lugar]}${l.tempo ? `, há ${l.tempo}` : ''}${l.desde ? h`<small>Desde ${quandoTexto(l.desde, agora)}</small>` : ''}`; };
 const tempos = t => ['fora', 'geladeira'].filter(k => t[k] >= 5).map(k => `${duracao(t[k])} ${k === 'fora' ? 'fora' : 'na geladeira'}`).join(' e ');
 export function cartaoLevain(e, agora, curto = false) {
   const L = levain(e, agora);
   if (!L) return h`<section class="cartao"><h2>Meu levain</h2><p>Ainda não há levain no caderno. Adicione o seu para acompanhar alimentações, crescimento e fotos.</p><div class="fila">${bt('mais-levain', 'Adicionar meu levain', 'forte')}${avisoMofo}</div></section>`;
   const a = L.alim, prop = a && proporcao(a.dados), tarefa = e.tarefas.find(t => t.chave === 'levain' && t.status === 'aberta');
-  const situacao = h`<div class="situacao">${pote(L)}<div><strong><span class="so-leitor">Situação: </span>${L.status}</strong><p class="menor">${L.porque}</p></div></div>`;
+  const situacao = h`<div class="situacao">${pote(L)}<div><strong><span class="so-leitor">Situação: </span>${noGenero(e.levain, L.status)}</strong><p class="menor">${noGenero(e.levain, L.porque)}</p></div></div>`;
+  const semNome = e.levain.nome ? '' : bt('batizar', 'Dar um nome', 'leve');
   const olhar = tarefa ? horaTarefa(tarefa, agora) : 'Sem horário na lista';
-  if (curto) return h`<section class="cartao" aria-labelledby="t-levain"><header><h2 id="t-levain">Meu levain</h2></header>${situacao}
+  if (curto) return h`<section class="cartao" aria-labelledby="t-levain"><header><h2 id="t-levain">${e.levain.nome || 'Meu levain'}</h2>${semNome}</header>${situacao}
   <dl class="par"><dt>Onde está</dt><dd>${ondeEsta(L, agora)}</dd><dt>Última alimentação</dt><dd>${a ? `${prop ? prop + ', ' : ''}${quandoTexto(a, agora)}` : 'Nenhuma registrada'}</dd><dt>Nível</dt><dd>${L.nivel ? nivelTexto(L.nivel.dados) : 'Não anotado'}</dd><dt>Próxima olhada</dt><dd>${olhar}</dd></dl>
-  <div class="fila">${bt('observar', 'Observar')}${btLugar(L)}<a class="bt leve" href="#/levain">Abrir Meu levain</a>${avisoMofo}</div></section>`;
-  return h`<section class="cartao" aria-labelledby="t-levain"><header><h2 id="t-levain">Como ele está</h2></header>${situacao}
+  <div class="fila">${bt('observar', 'Observar')}${btLugar(L, e.levain)}<a class="bt leve" href="#/levain">Abrir Meu levain</a>${avisoMofo}</div></section>`;
+  return h`<section class="cartao" aria-labelledby="t-levain">${e.levain.nome ? h`<h2 id="t-levain" class="plaquinha">${e.levain.nome}</h2>` : h`<h2 id="t-levain">Como ele está</h2><div class="convite"><p><b>Seu levain ainda não tem nome.</b> Todo levain de estimação merece um.</p>${bt('batizar', 'Dar um nome', 'forte')}</div>`}${situacao}
   <dl class="par"><dt>Onde está</dt><dd>${ondeEsta(L, agora)}</dd>${L.tempos && tempos(L.tempos) ? h`<dt>Desde que comeu</dt><dd>${tempos(L.tempos)}</dd>` : ''}
-  ${e.levain.nome ? h`<dt>Nome</dt><dd>${e.levain.nome}</dd>` : ''}<dt>Consistência</dt><dd>${e.levain.tipo}</dd><dt>Origem</dt><dd>${e.levain.origem || 'Não anotada'}${e.levain.recebidoEm ? h`<small>Recebido em ${diaCurto(e.levain.recebidoEm)}</small>` : ''}</dd>
+  ${e.levain.nome ? h`<dt>Nome</dt><dd>${e.levain.nome}<br>${bt('batizar', 'Trocar o nome', 'leve junto')}</dd>` : ''}<dt>Consistência</dt><dd>${e.levain.tipo}</dd><dt>Origem</dt><dd>${e.levain.origem || 'Não anotada'}${e.levain.recebidoEm ? h`<small>Recebido em ${diaCurto(e.levain.recebidoEm)}</small>` : ''}</dd>
   <dt>Última alimentação</dt><dd>${a ? h`${quandoTexto(a, agora)}<small>${gramas(a.dados) || 'Quantidades não anotadas'}</small>` : 'Nenhuma registrada'}</dd>
   <dt>${termo('proporcao', 'Proporção')}</dt><dd>${prop || 'Não anotada'}${prop ? h`<small>levain, farinha e água</small>` : ''}</dd>
   ${e.levain.farinha ? h`<dt>Farinha</dt><dd>${e.levain.farinha}</dd>` : ''}<dt>Cozinha</dt><dd>${num(e.perfil.temperatura)} °C</dd>
   <dt>Nível</dt><dd>${L.nivel ? h`${nivelTexto(L.nivel.dados)}<small>${quandoTexto(L.nivel, agora)}</small>` : 'Nada anotado desde a alimentação'}</dd>
   <dt>Próxima olhada</dt><dd>${olhar}<small>Hora sugerida para olhar. Não é previsão do ${termo('pico', 'pico')}</small></dd></dl>
-  <div class="fila">${bt('observar', 'Observar o levain', 'forte')}${btLugar(L)}${bt('calcular', 'Calcular alimentação')}${avisoMofo}</div></section>`;
+  <div class="fila">${bt('observar', `Observar ${chamar(e.levain)}`, e.levain.nome ? 'forte' : '')}${btLugar(L, e.levain)}${bt('calcular', 'Calcular alimentação')}${avisoMofo}</div></section>`;
 }
 const lados = n => cru(`<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="13" width="22" height="22" rx="6" fill="#E3C68C" stroke="#24503F" stroke-width="1.5"/>${[[24, 5], [43, 24], [24, 43], [5, 24]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="${i < n ? '#24503F' : '#FFFFFF'}" stroke="#24503F" stroke-width="1.5"/>`).join('')}</svg>`);
 export function cartaoFornada(e, agora, f = fornadaAtual(e), curto = false) {
@@ -136,12 +137,12 @@ export function hoje(e, agora, ui) {
   <div><form class="caixa" id="conversar"><label for="mensagem">O que vamos fazer hoje?</label><textarea id="mensagem" maxlength="1200" enterkeyhint="send" placeholder="Terminei a última rodada de dobras." aria-describedby="dica">${ui.rascunho}</textarea>
   <div class="pe">${ui.podeDitar ? h`<button type="button" class="bt mic" data-acao="ditar" aria-pressed="${ui.ditando ? 'true' : 'false'}">${I.mic}${ui.ditando ? 'Parar' : 'Ditar'}</button>` : ''}<button class="bt forte">Enviar</button></div>
   <p class="dica" id="dica">${ui.ditando ? 'Ouvindo. O texto aparece acima e só vai quando você tocar em Enviar.' : `Sou uma assistente simples, sem inteligência artificial. Registro ações claras e pergunto na dúvida.${ui.podeDitar ? '' : ' Para ditar, use o microfone do teclado.'}`}</p></form>
-  <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', 'Observar o levain')}${bt('calcular', 'Calcular alimentação')}</div>
+  <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', `Observar ${chamar(e.levain)}`)}${bt('calcular', 'Calcular alimentação')}</div>
   ${falas.length ? h`<section class="conversa" aria-labelledby="t-conv"><div class="cab"><h2 id="t-conv">Conversa</h2>${e.mensagens.length > falas.length || ui.tudo ? bt('tudo', ui.tudo ? 'Mostrar só a última' : 'Ver conversa inteira', 'leve') : ''}</div><ul class="falas">${falas.map(m => fala(m, e, agora, ui.falando))}</ul></section>` : ''}</div></div></div>${mais('mais-hoje', 'Adicionar um registro')}`;
 }
 
 /* ---------- Outras áreas ---------- */
-const VERSAO = 10; // acompanhe o número em sw.js
+const VERSAO = 11; // acompanhe o número em sw.js
 const pagina = (titulo, sub, ...c) => h`<div class="pagina"><header><h1>${titulo}</h1>${sub ? h`<p>${sub}</p>` : ''}</header>${c}</div>`;
 const vazia = (nome, texto, fase, extra = '') => h`<div class="pagina"><header><h1>${nome}</h1></header><section class="vazio"><div class="faixa" aria-hidden="true"></div><div class="dentro"><p class="etq">Em preparo, para a fase ${fase}</p><p>${texto}</p>${extra}</div></section></div>`;
 const dominio = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };

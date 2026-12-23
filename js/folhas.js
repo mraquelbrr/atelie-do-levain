@@ -3,7 +3,8 @@ import { h, cru, iso, dia, data, somaMin, somaDias, novoId, num, quandoTexto, re
 import { estado, mudar, enderecoValido, guardarFoto, tirarFoto } from './dados.js';
 import { preparar, mostrar } from './fotos.js';
 import { TERMOS } from './termos.js';
-import { ETAPAS, NIVEIS, LUGARES, lugarEm, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
+import { desenharPote } from './desenhos.js';
+import { ETAPAS, NIVEIS, LUGARES, lugarEm, chamar, noGenero, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
 
 const $ = document.getElementById('folha');
 let voltar = null;
@@ -36,7 +37,7 @@ const opcoes = (l, v) => l.map(([k, r]) => h`<option value="${k}" ${k === v ? cr
 const niveis = v => h`<fieldset><legend>Nível em relação à marca do pote</legend>${[...Object.entries(NIVEIS), ['', 'Não olhei o nível']].map(([k, r]) => h`<label class="opcao"><input type="radio" name="nivel" value="${k}" ${k === (v ?? '') ? cru('checked') : ''}>${r}</label>`)}</fieldset>`;
 const aproximado = nome => h`<label class="opcao"><input type="checkbox" name="${nome}"> Horário aproximado</label>`;
 const lugarAgora = () => lugarEm(estado(), iso(new Date()));
-const lugares = (atual, rot) => h`<fieldset><legend>${rot}</legend>${[...Object.entries(LUGARES), ...(atual ? [] : [['', 'Prefiro não anotar']])].map(([k, r]) => h`<label class="opcao"><input type="radio" name="lugar" value="${k}" ${k === (atual || '') ? cru('checked') : ''}>${r}</label>`)}</fieldset>`;
+const lugares = (atual, rot) => h`<fieldset><legend>${noGenero(estado().levain, rot)}</legend>${[...Object.entries(LUGARES), ...(atual ? [] : [['', 'Prefiro não anotar']])].map(([k, r]) => h`<label class="opcao"><input type="radio" name="lugar" value="${k}" ${k === (atual || '') ? cru('checked') : ''}>${r}</label>`)}</fieldset>`;
 const eventoLugar = (lugar, q, aprox, texto = '') => novoEvento({ tipo: 'local', sujeito: 'levain', quando: q, precisao: aprox ? 'aprox' : 'exata', titulo: `Levain ${LUGARES[lugar].toLowerCase()}`, texto, dados: { lugar } });
 /** Uma mudança nova não pode ser anterior à última que já está no caderno. */
 const conferirMudanca = q => { const u = lugarAgora(); return u?.desde && q <= u.desde.quando ? `O caderno diz que ele está ${LUGARES[u.lugar].toLowerCase()} desde ${quandoTexto(u.desde, new Date())}. Escolha um horário depois desse ou corrija aquele registro.` : ''; };
@@ -78,7 +79,7 @@ const marcar = tid => mudar(e => { const t = e.tarefas.find(t => t.id === tid); 
 export function observar(tid) {
   if (!estado().levain) return perfilLevain();
   const atual = lugarAgora()?.lugar || '';
-  abrir('Observar o levain', h`${lugares(atual, 'Onde ele está agora')}<div data-desde>${quando(undefined, 'Desde quando', 'desde')}${aproximado('desdeAprox')}</div>${niveis()}<div data-pct>${numero('pct', 'Quanto cresceu, em % (opcional)', '', 'placeholder="Ex.: 30"')}</div><label class="opcao"><input type="checkbox" name="bolhas"> Vi bolhas</label>${texto('', 'Cheiro, textura ou outra observação (opcional)')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte" value="guardar">Guardar observação</button>${soMarcar(tid)}</div>`,
+  abrir(`Observar ${chamar(estado().levain)}`, h`${lugares(atual, 'Onde ele está agora')}<div data-desde>${quando(undefined, 'Desde quando', 'desde')}${aproximado('desdeAprox')}</div>${niveis()}<div data-pct>${numero('pct', 'Quanto cresceu, em % (opcional)', '', 'placeholder="Ex.: 30"')}</div><label class="opcao"><input type="checkbox" name="bolhas"> Vi bolhas</label>${texto('', 'Cheiro, textura ou outra observação (opcional)')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte" value="guardar">Guardar observação</button>${soMarcar(tid)}</div>`,
     async (d, b) => {
       if (b === 'marcar') return void await marcar(tid);
       const q = d.get('quando'), er = conferirQuando(q); if (er) return er;
@@ -122,14 +123,25 @@ const linhaTexto = (nome, rot, v = '', extra = '') => h`<label class="campo"><sp
 const peso = v => { if (!String(v ?? '').trim()) return null; const x = n(v); return x > 0 && x <= 20000 ? x : NaN; };
 const PESO_RUIM = 'Confira os pesos: eles precisam ser números maiores que zero.';
 
-const rotuloLugar = () => { const l = lugarAgora()?.lugar; return !l ? 'Anotar onde ele está' : l === 'geladeira' ? 'Tirar da geladeira' : 'Colocar na geladeira'; };
-export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], [rotuloLugar(), mudarLugar], ['Adicionar foto', () => foto('levain')], ['Editar os dados do levain', perfilLevain]]);
+const rotuloLugar = () => { const l = lugarAgora()?.lugar; return !l ? noGenero(estado().levain, 'Anotar onde ele está') : l === 'geladeira' ? 'Tirar da geladeira' : 'Colocar na geladeira'; };
+const camposNome = l => h`${linhaTexto('nome', l ? 'Nome' : 'Nome (opcional)', l?.nome, 'placeholder="Ex.: Fermentina" enterkeyhint="done"')}<fieldset><legend>Como você fala</legend><div class="fila artigos">${[['o', 'É ele'], ['a', 'É ela']].map(([k, r]) => h`<label class="opcao"><input type="radio" name="artigo" value="${k}" ${k === (l?.artigo || 'o') ? cru('checked') : ''}>${r}</label>`)}</div></fieldset>`;
+const lerNome = d => ({ nome: d.get('nome').trim().slice(0, 30), artigo: d.get('artigo') === 'a' ? 'a' : 'o' });
+/** Batiza o levain. O primeiro nome e cada troca entram no histórico. */
+export function batizar() {
+  const l = estado().levain; if (!l) return perfilLevain();
+  abrir(l.nome ? 'Trocar o nome' : 'Dê um nome ao seu levain', h`<div class="batismo">${cru(desenharPote('Em crescimento', 18, true))}<p class="plaquinha" data-placa aria-live="polite"></p></div>${camposNome(l)}<div class="acoes"><button class="bt forte">${l.nome ? 'Guardar nome' : 'Batizar'}</button></div>`,
+    async d => {
+      const novo = lerNome(d); if (!novo.nome) return 'Escreva um nome primeiro.';
+      await mudar(e => { const antes = e.levain.nome; Object.assign(e.levain, novo); if (antes !== novo.nome) e.eventos.push(novoEvento({ tipo: 'nome', sujeito: 'levain', titulo: `Agora ${novo.artigo === 'a' ? 'ela' : 'ele'} se chama ${novo.nome}`, texto: antes ? `Antes era ${antes}.` : 'Dia do batismo.' })); });
+    }, f => { const v = lerNome(new FormData(f)); f.querySelector('[data-placa]').textContent = v.nome ? `Oi, eu sou ${v.artigo} ${v.nome}!` : 'Oi! Como eu me chamo?'; });
+}
+export const maisLevain = () => !estado().levain ? perfilLevain() : menu('Adicionar em Meu levain', [['Registrar uma alimentação', alimentar], ['Observar o levain', () => observar()], [rotuloLugar(), mudarLugar], ['Adicionar foto', () => foto('levain')], [estado().levain.nome ? 'Trocar o nome' : 'Dar um nome', batizar], ['Editar os dados do levain', perfilLevain]]);
 export function perfilLevain() {
   const l = estado().levain, tipos = ['Líquido', 'Sólido', 'Desidratado', 'Não informado'];
-  abrir(l ? 'Dados do levain' : 'Adicionar meu levain', h`${linhaTexto('nome', 'Nome dele (opcional)', l?.nome)}<label class="campo"><span>Consistência</span><select name="tipo">${opcoes(tipos.map(x => [x, x === 'Não informado' ? 'Não sei' : x]), l?.tipo || 'Não informado')}</select></label>${linhaTexto('origem', 'De onde veio (opcional)', l?.origem, 'placeholder="Ex.: ganhei de uma amiga"')}<label class="campo"><span>Com você desde (opcional)</span><input type="date" name="desde" max="${dia(new Date())}" value="${l?.recebidoEm || ''}"></label>${linhaTexto('farinha', 'Farinha que ele come (opcional)', l?.farinha, 'placeholder="Ex.: farinha branca comum"')}<div class="acoes"><button class="bt forte">${l ? 'Guardar mudanças' : 'Guardar meu levain'}</button></div>`,
+  abrir(l ? 'Dados do levain' : 'Adicionar meu levain', h`${l ? '' : camposNome()}<label class="campo"><span>Consistência</span><select name="tipo">${opcoes(tipos.map(x => [x, x === 'Não informado' ? 'Não sei' : x]), l?.tipo || 'Não informado')}</select></label>${linhaTexto('origem', 'De onde veio (opcional)', l?.origem, 'placeholder="Ex.: ganhei de uma amiga"')}<label class="campo"><span>Com você desde (opcional)</span><input type="date" name="desde" max="${dia(new Date())}" value="${l?.recebidoEm || ''}"></label>${linhaTexto('farinha', 'Farinha que ele come (opcional)', l?.farinha, 'placeholder="Ex.: farinha branca comum"')}<div class="acoes"><button class="bt forte">${l ? 'Guardar mudanças' : 'Guardar meu levain'}</button></div>`,
     async d => {
       const desde = d.get('desde'), hoje = dia(new Date()); if (desde && desde > hoje) return 'Essa data ainda não chegou.';
-      const novo = { nome: d.get('nome').trim(), tipo: d.get('tipo'), origem: d.get('origem').trim(), farinha: d.get('farinha').trim(), recebidoEm: desde || undefined };
+      const novo = { ...(l ? {} : lerNome(d)), tipo: d.get('tipo'), origem: d.get('origem').trim(), farinha: d.get('farinha').trim(), recebidoEm: desde || undefined };
       await mudar(e => {
         const era = e.levain; e.levain = { ...era, ...novo };
         if (!era && desde) e.eventos.push(novoEvento({ tipo: 'chegada', sujeito: 'levain', titulo: 'Levain recebido', quando: desde === hoje ? iso(new Date()) : desde + 'T12:00', precisao: 'dia' }));

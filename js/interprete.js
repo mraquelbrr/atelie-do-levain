@@ -1,7 +1,7 @@
 // Assistente simples: regras de linguagem, sem inteligência artificial e sem internet.
 // Princípio: só registra sozinha quando a ação está clara e já aconteceu. Na dúvida, pergunta.
 import { normal, iso, dia, data, somaMin, somaDias, hora, diaRelativo, quandoTexto, num, novoId } from './util.js';
-import { ETAPAS, posEtapa, fornada, fornadaAtual, hidratacao, levain, tarefas, horaTarefa, ativos, proporcao, nivelTexto, novoEvento, corrigir, LUGARES, proximaFornada } from './regras.js';
+import { ETAPAS, posEtapa, fornada, fornadaAtual, hidratacao, levain, tarefas, horaTarefa, ativos, proporcao, nivelTexto, novoEvento, corrigir, LUGARES, noGenero, proximaFornada } from './regras.js';
 import { TERMOS } from './termos.js';
 
 const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40 };
@@ -212,7 +212,7 @@ function duvida(n, original, e, agora, f, s) {
   if (/hidrat/.test(n) && f) { const x = hidratacao(f); return responder(`A hidratação da ${f.nome} é de ${num(x.pct)}%: ${num(x.agua)} g de água para ${num(x.far)} g de farinha, contando o que vem no levain. ${TERMOS.hidratacao.texto}`); }
   if (/\bgeladeira\b/.test(n) && !/\b(massa|pao)\b/.test(n) && /\b(quanto tempo|desde|quando|onde|esta|ta)\b/.test(n) && L) return responder(L.lugar ? `O levain está ${LUGARES[L.lugar.lugar].toLowerCase()}${L.lugar.tempo ? ` há ${L.lugar.tempo}` : ''}${L.lugar.desde ? `, desde ${quandoTexto(L.lugar.desde, agora)}` : ''}.` : 'O caderno ainda não diz onde o levain está. Em Meu levain, toque em Anotar onde ele está.');
   if (/\blevain\b/.test(n) && /\b(nao|demor|cresc|sub|morr)/.test(n)) return responder(`${L ? `No caderno: ${L.status.toLowerCase()}. ${L.porque} ` : ''}Demorar para crescer não quer dizer que ele morreu. Observe nível, bolhas e cheiro. O que pede descarte é mofo ou cor estranha.`, { abrir: { rotulo: 'Ver sinais de segurança', dialogo: 'sos' } });
-  if (/\b(como|qual).*\blevain\b/.test(n) && L) return responder(`${L.status}. ${L.porque}${L.lugar ? ` Ele está ${LUGARES[L.lugar.lugar].toLowerCase()}${L.lugar.tempo ? ` há ${L.lugar.tempo}` : ''}.` : ''}`);
+  if (/\b(como|qual)\b/.test(n) && L && (/\blevain\b/.test(n) || e.levain.nome && n.includes(normal(e.levain.nome)))) return responder(noGenero(e.levain, `${L.status}. ${L.porque}${L.lugar ? ` Ele está ${LUGARES[L.lugar.lugar].toLowerCase()}${L.lugar.tempo ? ` há ${L.lugar.tempo}` : ''}.` : ''}`));
   if (/\b(como|qual|em que).*\b(pao|massa|fornada)\b/.test(n) && f) return responder(`${f.nome}: ${s.etapa.nome.toLowerCase()}, etapa ${s.i + 1} de ${ETAPAS.length}. ${s.rodadas} ${s.rodadas === 1 ? 'rodada' : 'rodadas'} de dobras no caderno.`);
   const T = Object.values(TERMOS).find(t => t.busca.test(n));
   if (T) return responder(`${T.nome}: ${T.texto}`);

@@ -88,7 +88,7 @@ const importar = () => pedirArquivo('application/json,.json', async arq => {
 
 const acoes = {
   escolher: async b => { const n = estado().mensagens.length; await mudar(e => escolher(e, b.dataset.id, +b.dataset.i)); depoisDeResponder(n); },
-  etapa: () => F.etapa(pelaFolha), observar: () => F.observar(), lugar: F.mudarLugar, calcular: F.calcular, temperatura: F.temperatura,
+  etapa: () => F.etapa(pelaFolha), observar: () => F.observar(), lugar: F.mudarLugar, batizar: F.batizar, calcular: F.calcular, temperatura: F.temperatura,
   sos: () => F.sos(estado().levain && F.observar), termo: b => F.termo(b.dataset.id), passos: () => { ui.passos = !ui.passos; desenhar(); },
   'mais-hoje': () => F.maisHoje(pelaFolha), 'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(pelaFolha), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
   foto: b => F.foto(b.dataset.id), 'ver-foto': b => F.verFoto(b.dataset.id),
