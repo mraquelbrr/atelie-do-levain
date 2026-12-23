@@ -136,7 +136,7 @@ export function hoje(e, agora, ui) {
 }
 
 /* ---------- Outras áreas ---------- */
-const VERSAO = 8; // acompanhe o número em sw.js
+const VERSAO = 9; // acompanhe o número em sw.js
 const pagina = (titulo, sub, ...c) => h`<div class="pagina"><header><h1>${titulo}</h1>${sub ? h`<p>${sub}</p>` : ''}</header>${c}</div>`;
 const vazia = (nome, texto, fase, extra = '') => h`<div class="pagina"><header><h1>${nome}</h1></header><section class="vazio"><div class="faixa" aria-hidden="true"></div><div class="dentro"><p class="etq">Em preparo, para a fase ${fase}</p><p>${texto}</p>${extra}</div></section></div>`;
 const dominio = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
