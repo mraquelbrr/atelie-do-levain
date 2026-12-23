@@ -69,6 +69,7 @@ export function validar(j) {
   if (j.tarefas.some(t => !obj(t) || !ID.test(t.id) || !txt(t.titulo) || !Array.isArray(t.versoes) || t.quando != null && !EM.test(t.quando))) return 'Há tarefas com formato inválido no arquivo.';
   if (j.mensagens.some(m => !obj(m) || !ID.test(m.id) || !txt(m.texto) || m.opcoes != null && !Array.isArray(m.opcoes))) return 'Há mensagens com formato inválido no arquivo.';
   if (j.links !== undefined && (!Array.isArray(j.links) || j.links.some(l => !obj(l) || !ID.test(l.id) || !txt(l.nome) || !txt(l.url) || (l.receita !== undefined && !txt(l.receita)) || !enderecoValido(l.url)))) return 'Há links com formato inválido no arquivo.';
+  if (j.tutoriais !== undefined && (!Array.isArray(j.tutoriais) || j.tutoriais.some(t => !obj(t) || !ID.test(t.id) || !txt(t.titulo) || !txt(t.texto) || !Array.isArray(t.links) || !t.links.every(txt)))) return 'Há tutoriais com formato inválido no arquivo.';
   if (j.fotos !== undefined && (!obj(j.fotos) || Object.entries(j.fotos).some(([k, v]) => !ID.test(k) || !txt(v) || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)))) return 'Há fotos com formato inválido no arquivo.';
   return '';
 }

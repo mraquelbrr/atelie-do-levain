@@ -25,8 +25,9 @@ export function fornada(e, f) {
     if (x.tipo === 'rodada') { rodadas = d.numero; movimentos = 0; ultima ||= !!d.ultima; if (i < 1) i = 1; if (d.ultima && i < 2) i = 2; }
     if (x.tipo === 'movimento') { if (i < 1) i = 1; if (d.numero >= 4) { rodadas++; movimentos = 0; } else movimentos = d.numero; }
     if (x.tipo === 'etapa') { if (d.para === 'concluida') { i = 6; concluida = true; } else { i = posEtapa(d.para); concluida = false; } }
+    if (d.desde && posEtapa(d.desde) > i) i = posEtapa(d.desde);
     if (x.tipo === 'local') lugar = d.lugar;
-    if (['sal', 'obs-massa', 'nota'].includes(x.tipo)) notas.push(x);
+    if (['sal', 'obs-massa', 'nota'].includes(x.tipo) || ['obs-massa', 'dedo', 'cortei'].includes(d.passo)) notas.push(x);
   }
   return { etapa: ETAPAS[i], i, ultima, rodadas, movimentos, lugar, concluida, notas };
 }
@@ -108,7 +109,7 @@ export function sincronizarTarefas(e, agora) {
   const quer = [], L = levain(e, agora), f = fornadaAtual(e), t0 = iso(agora);
   if (L?.ultimo) quer.push({ chave: 'levain', ref: L.ultimo.id, base: L.base, titulo: 'Observar o levain', detalhe: L.lugar?.lugar === 'geladeira' ? noGenero(e.levain, 'Mesmo na geladeira ele pode crescer e baixar. Veja o nível, as bolhas e o cheiro.') : 'Veja o nível em relação à marca, as bolhas e o cheiro.', quando: iso(L.proxima) });
   if (f) {
-    const s = fornada(e, f), ref = `${f.id}|${s.etapa.id}|${s.rodadas}|${s.movimentos}|${s.notas.filter(x => x.tipo === 'obs-massa').pop()?.id || ''}`, nivel = s.i * 1000 + s.rodadas * 10 + s.movimentos;
+    const s = fornada(e, f), ref = `${f.id}|${s.etapa.id}|${s.rodadas}|${s.movimentos}|${s.notas.filter(x => x.tipo === 'obs-massa' || x.dados.passo === 'obs-massa').pop()?.id || ''}`, nivel = s.i * 1000 + s.rodadas * 10 + s.movimentos;
     const falta = 4 - s.movimentos;
     const t = s.i === 1 && s.movimentos ? { titulo: 'Completar a rodada de dobras', detalhe: `${falta === 1 ? 'Falta 1 movimento' : `Faltam ${falta} movimentos`} para fechar a rodada.` } : { titulo: s.etapa.proximo, detalhe: s.etapa.detalhe };
     quer.push({ chave: 'massa', ref, nivel, base: '', ...t, quando: null });

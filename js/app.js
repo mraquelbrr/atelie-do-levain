@@ -2,10 +2,11 @@
 import { h, dia } from './util.js';
 import { iniciar, estado, mudar, aoMudar, validar, substituir, anterior, emBranco, exportar } from './dados.js';
 import { conversar, escolher } from './interprete.js';
-import { telas, menus, boasVindas } from './telas.js';
+import { telas, menus, boasVindas, contagem } from './telas.js';
 import { mostrar } from './fotos.js';
 import * as F from './folhas.js';
-import { mostrarCartao, baixarCartao, peca } from './marca.js';
+import { mostrarCartao, baixarCartao, mostrarEtiquetas, baixarEtiqueta, peca } from './marca.js';
+import { prepararSom, tocarSom } from './som.js';
 
 const $ = i => document.getElementById(i), main = $('conteudo');
 const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -22,7 +23,7 @@ function desenhar() {
   if (html === ultimo) return; ultimo = html;
   const a = document.activeElement, sel = a?.id === 'mensagem' ? [a.selectionStart, a.selectionEnd] : null;
   const chave = !main.contains(a) || a === main ? null : a.id ? '#' + a.id : a.dataset.acao ? `[data-acao="${a.dataset.acao}"]${a.dataset.id ? `[data-id="${a.dataset.id}"]` : ''}` : null;
-  main.innerHTML = html; mostrar(main); mostrarCartao(main, e?.levain);
+  main.innerHTML = html; mostrar(main); mostrarCartao(main, e?.levain); mostrarEtiquetas(main);
   if (sel) { $('mensagem')?.focus({ preventScroll: true }); $('mensagem')?.setSelectionRange(...sel); } else if (chave) main.querySelector(chave)?.focus({ preventScroll: true });
 }
 function navegar(primeira) {
@@ -33,13 +34,10 @@ function navegar(primeira) {
 }
 
 /* Conversa */
-/** `daFolha`: veio de um botão, então a tela não pula, a não ser que haja pergunta. */
-async function dizer(texto, daFolha = false) {
+async function dizer(texto) {
   const t = texto.trim(); if (!t || !estado()) return;
   const antes = estado().mensagens.length;
   try { await mudar(e => { conversar(e, t); }); } catch (x) { console.error(x); avisar('Não consegui guardar. Nada foi alterado.'); return false; }
-  const novas = estado().mensagens.slice(antes).filter(m => m.de === 'assistente');
-  if (daFolha && !novas.some(m => m.opcoes?.length)) { avisar(novas.map(m => m.texto).join(' ')); return true; }
   if (rota() !== 'hoje') { location.hash = '#/hoje'; await new Promise(r => setTimeout(r, 60)); }
   depoisDeResponder(antes); return true;
 }
@@ -47,7 +45,6 @@ function depoisDeResponder(antes) {
   $('anuncio').textContent = estado().mensagens.slice(antes).filter(m => m.de === 'assistente').map(m => m.texto).join(' ');
   main.querySelector('.fala:last-child')?.scrollIntoView({ block: 'nearest' });
 }
-const pelaFolha = t => dizer(t, true);
 
 /* Voz: ditado só com toque, leitura só com toque */
 let ouvido;
@@ -89,15 +86,16 @@ const importar = () => pedirArquivo('application/json,.json', async arq => {
 
 const acoes = {
   escolher: async b => { const n = estado().mensagens.length; await mudar(e => escolher(e, b.dataset.id, +b.dataset.i)); depoisDeResponder(n); },
-  etapa: () => F.etapa(pelaFolha), observar: () => F.observar(), lugar: F.mudarLugar, batizar: F.batizar, calcular: F.calcular, temperatura: F.temperatura,
+  etapa: () => F.etapa(), 'etapa-levain': () => F.etapa('levain'), timer: F.timerLivre, tutorial: b => F.tutorial(b.dataset.id), 'apagar-tutorial': b => F.apagarTutorial(b.dataset.id), observar: () => F.observar(), lugar: F.mudarLugar, batizar: F.batizar, calcular: F.calcular, temperatura: F.temperatura,
   sos: () => F.sos(estado().levain && F.observar), termo: b => F.termo(b.dataset.id), passos: () => { ui.passos = !ui.passos; desenhar(); },
-  'mais-hoje': () => F.maisHoje(pelaFolha), 'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(pelaFolha), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
+  'mais-hoje': () => F.maisHoje(), 'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
   foto: b => F.foto(b.dataset.id), 'ver-foto': b => F.verFoto(b.dataset.id),
   link: b => F.link(b.dataset.id), 'apagar-link': b => F.apagarLink(b.dataset.id, () => avisar('Link apagado.')), assunto: b => { ui.assunto = b.dataset.assunto; desenhar(); }, ditar, ouvir: b => ouvir(b.dataset.id), tudo: () => { ui.tudo = !ui.tudo; desenhar(); },
   corrigir: b => F.corrigirRegistro(b.dataset.id), anular: async b => { await F.anular(b.dataset.id); avisar('Registro anulado. Ele continua no histórico.'); }, restaurar: b => F.anular(b.dataset.id, false),
-  concluir: async b => { const t = estado().tarefas.find(t => t.id === b.dataset.id); if (t?.chave === 'levain') F.observar(t.id); else if (t?.chave === 'massa') F.etapa(pelaFolha, t.id); else { await F.concluirSimples(t.id); avisar('Tarefa concluída.'); } },
+  concluir: async b => { const t = estado().tarefas.find(t => t.id === b.dataset.id); if (t?.chave === 'levain') F.observar(t.id); else if (t?.chave === 'massa') F.etapa('pao', t.id); else { await F.concluirSimples(t.id); avisar('Tarefa concluída.'); } },
   adiar: b => F.adiar(b.dataset.id), 'corrigir-tarefa': b => F.corrigirTarefa(b.dataset.id), reabrir: b => F.reabrir(b.dataset.id),
   peca: async b => { if (await peca(b.dataset.id, b.dataset.tipo)) avisar('Arquivo baixado.'); }, cartao: async b => { if (await baixarCartao(b.dataset.id)) avisar('Arquivo baixado.'); },
+  etiqueta: async b => { if (await baixarEtiqueta(b.dataset.id)) avisar('Arquivo baixado.'); },
   cor: async b => { try { await navigator.clipboard.writeText(b.dataset.id); avisar(`${b.dataset.id} copiado.`); } catch { avisar(`O código é ${b.dataset.id}.`); } },
   exportar: baixar, importar, 'voltar-importacao': () => F.confirmar('Voltar ao caderno anterior?', h`<p>O caderno de antes da importação volta para a tela. O atual fica guardado no lugar dele.</p>`, 'Voltar ao anterior', async () => { await substituir(await anterior()); avisar('Caderno anterior de volta.'); }),
 };
@@ -126,6 +124,16 @@ document.querySelector('.pular').addEventListener('click', ev => { ev.preventDef
 addEventListener('hashchange', () => navegar());
 aoMudar(desenhar);
 setInterval(desenhar, 30000);
+/* Timers: a contagem anda de segundo em segundo. Quando acaba, toca e pergunta. Se a pessoa está com uma folha aberta, espera fechar. */
+let tocando = false;
+setInterval(async () => {
+  const ts = estado()?.tarefas.filter(t => t.timer && t.status === 'aberta') || []; if (!ts.length) return;
+  document.querySelectorAll('[data-conta]').forEach(x => { x.textContent = contagem(+x.dataset.conta); });
+  const t = ts.find(t => !t.tocou && t.timer <= Date.now()); if (!t || tocando || document.hidden) return;
+  tocando = true;
+  try { tocarSom(); await mudar(e => { const x = e.tarefas.find(x => x.id === t.id); if (x) x.tocou = true; }); if ($('folha').open) avisar(`Deu o tempo: ${t.titulo}`); else F.tocou(t); } catch (x) { console.error(x); } finally { tocando = false; }
+}, 1000);
+document.addEventListener('pointerdown', prepararSom, { once: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) desenhar(); });
 try {
   await iniciar(); ui.temAnterior = !!await anterior(); navegar(true);
