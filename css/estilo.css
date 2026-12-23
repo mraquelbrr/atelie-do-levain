@@ -105,6 +105,13 @@ main { padding: 20px 16px calc(var(--barra) + 32px); }
 .situacao .pote { display: block; width: 112px; height: 128px; margin: 0 auto 10px; }
 .grade > *, .coluna > *, .situacao > * { min-width: 0; }
 .situacao strong { display: block; font: 600 1.5rem/1.15 var(--serifa); color: var(--terra); margin-bottom: 4px; }
+.plaquinha { width: fit-content; max-width: 100%; margin: 0 auto 16px; padding: 8px 22px 10px; background: var(--fundo); border: 1.5px solid var(--terra); border-radius: 10px; outline: 1px dashed var(--terra); outline-offset: -5px; font: italic 600 1.625rem/1.2 var(--serifa); color: var(--terra); text-align: center; }
+.convite { display: grid; justify-items: start; gap: 12px; margin: 14px 0 20px; padding: 16px; background: var(--palha); border-radius: 12px; }
+.batismo { text-align: center; }
+.batismo .pote { margin: 0 auto 12px; }
+.artigos { gap: 0 24px; }
+.artigos .opcao { flex: 1; min-width: 110px; }
+.bt.junto { margin-left: -8px; }
 .situacao .menor { line-height: 1.45; }
 .progresso { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0 14px; }
 .progresso li { height: 10px; border-radius: 5px; border: 1.5px solid var(--verde); }

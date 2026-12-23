@@ -41,6 +41,10 @@ export const NIVEIS = { mesmo: 'Ainda no nível da marca', cresceu: 'Cresceu', d
 export const nivelTexto = d => !d.nivel ? 'Nível não anotado' : d.nivel === 'cresceu' && d.pct ? `Cresceu cerca de ${num(d.pct)}%` : NIVEIS[d.nivel];
 export const proporcao = d => d.subtipo === 'conversao' ? '' : d.levain && d.farinha && d.agua ? `1:${num(d.farinha / d.levain)}:${num(d.agua / d.levain)}` : d.proporcao || '';
 
+/** Nome do levain com o artigo que a pessoa escolheu: "a Fulana". Sem nome, devolve "o levain". */
+export const chamar = (l, antes = '') => antes + (l?.nome ? `${l.artigo === 'a' ? 'a' : 'o'} ${l.nome}` : 'o levain');
+/** Passa um texto sobre o levain para o feminino quando a pessoa escolheu "É ela". */
+export const noGenero = (l, t) => l?.nome && l.artigo === 'a' ? t.replace(/\b(d?[eE]l)e\b/g, '$1a').replace(/\b([rR])ecém-alimentado\b/g, '$1ecém-alimentada') : t;
 export const LUGARES = { fora: 'Fora da geladeira', geladeira: 'Na geladeira' };
 /** Períodos do levain dentro e fora da geladeira, em ordem. Antes do primeiro registro, ele só podia estar no outro lugar. */
 function periodos(e) {
@@ -102,7 +106,7 @@ export function levain(e, agora) {
 /** Mantém uma tarefa automática por assunto, sem mexer no que a pessoa adiou ou corrigiu. */
 export function sincronizarTarefas(e, agora) {
   const quer = [], L = levain(e, agora), f = fornadaAtual(e), t0 = iso(agora);
-  if (L?.ultimo) quer.push({ chave: 'levain', ref: L.ultimo.id, base: L.base, titulo: 'Observar o levain', detalhe: L.lugar?.lugar === 'geladeira' ? 'Mesmo na geladeira ele pode crescer e baixar. Veja o nível, as bolhas e o cheiro.' : 'Veja o nível em relação à marca, as bolhas e o cheiro.', quando: iso(L.proxima) });
+  if (L?.ultimo) quer.push({ chave: 'levain', ref: L.ultimo.id, base: L.base, titulo: 'Observar o levain', detalhe: L.lugar?.lugar === 'geladeira' ? noGenero(e.levain, 'Mesmo na geladeira ele pode crescer e baixar. Veja o nível, as bolhas e o cheiro.') : 'Veja o nível em relação à marca, as bolhas e o cheiro.', quando: iso(L.proxima) });
   if (f) {
     const s = fornada(e, f), ref = `${f.id}|${s.etapa.id}|${s.rodadas}|${s.movimentos}|${s.notas.filter(x => x.tipo === 'obs-massa').pop()?.id || ''}`, nivel = s.i * 1000 + s.rodadas * 10 + s.movimentos;
     const falta = 4 - s.movimentos;
