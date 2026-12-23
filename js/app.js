@@ -5,6 +5,7 @@ import { conversar, escolher } from './interprete.js';
 import { telas, menus, boasVindas } from './telas.js';
 import { mostrar } from './fotos.js';
 import * as F from './folhas.js';
+import { mostrarCartao, baixarCartao, peca } from './marca.js';
 
 const $ = i => document.getElementById(i), main = $('conteudo');
 const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -21,7 +22,7 @@ function desenhar() {
   if (html === ultimo) return; ultimo = html;
   const a = document.activeElement, sel = a?.id === 'mensagem' ? [a.selectionStart, a.selectionEnd] : null;
   const chave = !main.contains(a) || a === main ? null : a.id ? '#' + a.id : a.dataset.acao ? `[data-acao="${a.dataset.acao}"]${a.dataset.id ? `[data-id="${a.dataset.id}"]` : ''}` : null;
-  main.innerHTML = html; mostrar(main);
+  main.innerHTML = html; mostrar(main); mostrarCartao(main, e?.levain);
   if (sel) { $('mensagem')?.focus({ preventScroll: true }); $('mensagem')?.setSelectionRange(...sel); } else if (chave) main.querySelector(chave)?.focus({ preventScroll: true });
 }
 function navegar(primeira) {
@@ -96,6 +97,8 @@ const acoes = {
   corrigir: b => F.corrigirRegistro(b.dataset.id), anular: async b => { await F.anular(b.dataset.id); avisar('Registro anulado. Ele continua no histórico.'); }, restaurar: b => F.anular(b.dataset.id, false),
   concluir: async b => { const t = estado().tarefas.find(t => t.id === b.dataset.id); if (t?.chave === 'levain') F.observar(t.id); else if (t?.chave === 'massa') F.etapa(pelaFolha, t.id); else { await F.concluirSimples(t.id); avisar('Tarefa concluída.'); } },
   adiar: b => F.adiar(b.dataset.id), 'corrigir-tarefa': b => F.corrigirTarefa(b.dataset.id), reabrir: b => F.reabrir(b.dataset.id),
+  peca: async b => { if (await peca(b.dataset.id, b.dataset.tipo)) avisar('Arquivo baixado.'); }, cartao: async b => { if (await baixarCartao(b.dataset.id)) avisar('Arquivo baixado.'); },
+  cor: async b => { try { await navigator.clipboard.writeText(b.dataset.id); avisar(`${b.dataset.id} copiado.`); } catch { avisar(`O código é ${b.dataset.id}.`); } },
   exportar: baixar, importar, 'voltar-importacao': () => F.confirmar('Voltar ao caderno anterior?', h`<p>O caderno de antes da importação volta para a tela. O atual fica guardado no lugar dele.</p>`, 'Voltar ao anterior', async () => { await substituir(await anterior()); avisar('Caderno anterior de volta.'); }),
 };
 main.addEventListener('click', async ev => {
