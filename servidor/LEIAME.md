@@ -5,7 +5,7 @@ Pequeno servidor na Cloudflare que o app usa para duas coisas: conversar com a I
 ## Publicar pela Cloudflare
 
 1. Workers & Pages, Create, importar este repositório do GitHub.
-2. Nome do projeto: `atelie-tutor`. Diretório raiz: `servidor`. Comando de publicação: `npx wrangler deploy`.
+2. Nome do projeto: `atelie-do-levain`, o mesmo do `wrangler.jsonc`. Diretório raiz: `servidor`. Comando de publicação: `npx wrangler deploy`.
 3. Depois da primeira publicação, em Settings, Variables and Secrets, criar o segredo `SENHA` (tipo Secret): uma senha longa, inventada por você. É a mesma que se digita no app.
 4. No app, em Mais > Ajustes > Agente e avisos, colocar o endereço `workers.dev` e a senha.
 
