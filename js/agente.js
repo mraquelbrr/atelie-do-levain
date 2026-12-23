@@ -9,10 +9,11 @@ const CHAVE = 'agente'; let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch { /* sem agente */ }
 const guardar = c => { cfg = c; c.url ? localStorage.setItem(CHAVE, JSON.stringify(c)) : localStorage.removeItem(CHAVE); };
 export const ligado = () => !!cfg.url;
+export const qualIa = () => cfg.ia === 'claude' ? 'do Claude, da Anthropic' : 'gratuita da Cloudflare';
 export const comAvisos = () => !!cfg.avisos;
 export const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
-const ERROS = { senha: 'A senha não confere.', 'muitas-tentativas': 'Foram muitas senhas erradas. Tente de novo daqui a uma hora.', limite: 'O limite de perguntas de hoje acabou. Amanhã tem mais.', 'sem-chave': 'O servidor ainda está sem a chave da IA.', chave: 'A chave da IA não foi aceita. Confira na Cloudflare.', credito: 'O crédito da IA acabou.', ocupado: 'A IA está muito ocupada. Tente de novo em um minuto.', recusa: 'Não posso ajudar com isso.', rede: 'Não consegui falar com o servidor. Confira a internet.' };
+const ERROS = { senha: 'A senha não confere.', 'muitas-tentativas': 'Foram muitas senhas erradas. Tente de novo daqui a uma hora.', limite: 'Você chegou ao limite de perguntas de hoje. Ele volta às 21h, no horário de Brasília.', cota: 'A cota gratuita de hoje acabou. Ela volta às 21h, no horário de Brasília.', chave: 'A chave da IA não funcionou. Confira o segredo na Cloudflare.', credito: 'O crédito da IA acabou. Dá para voltar à gratuita apagando a chave na Cloudflare.', recusa: 'O agente preferiu não responder a isso. Tente perguntar de outro jeito.', ocupado: 'A IA está muito ocupada. Tente de novo em um minuto.', rede: 'Não consegui falar com o servidor. Confira a internet.' };
 const falha = k => Object.assign(new Error(k), { aviso: ERROS[k] || 'O agente não conseguiu responder agora. Tente de novo.' });
 async function chamar(rota, corpo, c = cfg, extra) {
   let r; try { r = await fetch(c.url + rota, { method: corpo ? 'POST' : 'GET', headers: { Authorization: `Bearer ${encodeURIComponent(c.senha)}`, ...(corpo && { 'Content-Type': 'application/json' }) }, ...(corpo && { body: JSON.stringify(corpo) }), ...extra }); } catch { throw falha('rede'); }
@@ -21,7 +22,7 @@ async function chamar(rota, corpo, c = cfg, extra) {
 }
 export async function conectar(url, senha) {
   let u; try { u = new URL(/^https?:/i.test(url) ? url : 'https://' + url).origin; } catch { throw falha('rede'); }
-  const c = { ...cfg, url: u, senha }, { ia } = await (await chamar('/chave', null, c)).json(); guardar(c); if (!ia) throw falha('sem-chave');
+  const c = { ...cfg, url: u, senha }, { ia } = await (await chamar('/chave', null, c)).json(); guardar({ ...c, ia });
 }
 export async function desligar() { try { if (cfg.avisos) await chamar('/avisos', { assinatura: cfg.avisos, horarios: [] }); } catch { /* o servidor descarta depois */ } guardar({}); }
 
@@ -65,6 +66,17 @@ export function resumoDoCaderno(e, agora) {
   if (e.tutoriais?.length) l.push(`Tutoriais já guardados: ${e.tutoriais.map(t => t.titulo).join('; ')}.`);
   return l.join('\n');
 }
+/* Tutor no Claude: o app não conversa com ele por trás. Copia a pergunta com o resumo do caderno e abre a conversa. */
+const TUTOR = 'tutor', CLAUDE = 'https://claude.ai/';
+export const linkTutor = () => { try { return localStorage.getItem(TUTOR) || ''; } catch { return ''; } };
+export const enderecoTutor = () => linkTutor() || CLAUDE;
+/** Aceita só endereços do Claude. Vazio apaga. Devolve se guardou. */
+export function guardarTutor(url) {
+  if (!url) { localStorage.removeItem(TUTOR); return true; }
+  try { const u = new URL(url); if (u.protocol !== 'https:' || u.hostname !== 'claude.ai') return false; localStorage.setItem(TUTOR, u.href); return true; } catch { return false; }
+}
+export const textoParaTutor = (pergunta, e, agora) => `${pergunta}\n\nResumo do meu caderno no Ateliê do Levain:\n${resumoDoCaderno(e, agora)}`;
+
 /** Pergunta ao agente. `aoVivo` recebe o texto inteiro a cada pedaço. */
 export async function perguntar(texto, aoVivo) {
   const e = estado(), msgs = e.mensagens.slice(-10).filter(m => m.texto).map(m => ({ role: m.de === 'pessoa' ? 'user' : 'assistant', content: m.texto }));
@@ -73,7 +85,7 @@ export async function perguntar(texto, aoVivo) {
   const out = { texto: '', tutoriais: [], timers: [] }; let resto = '', fim = false;
   const linha = s => {
     if (!s) return; const x = JSON.parse(s); if (x.erro) throw falha(x.erro);
-    if (x.t) { out.texto += x.t; aoVivo(out.texto.trim()); } if (x.busca) aoVivo(out.texto.trim(), true); if (x.tutorial) out.tutoriais.push(x.tutorial); if (x.timer) out.timers.push(x.timer); if (x.fim) fim = true;
+    if (x.t) { out.texto += x.t; aoVivo(out.texto.trim()); } if (x.tutorial) out.tutoriais.push(x.tutorial); if (x.timer) out.timers.push(x.timer); if (x.fim) fim = true;
   };
   for (;;) { let p; try { p = await leitor.read(); } catch { throw falha('rede'); } if (p.done) break; const ls = (resto + p.value).split('\n'); resto = ls.pop(); ls.forEach(linha); }
   linha(resto); if (!fim) throw falha('rede');

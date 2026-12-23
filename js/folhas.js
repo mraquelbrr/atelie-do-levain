@@ -1,12 +1,12 @@
 // Folhas: os painéis que abrem por cima da tela para registrar, corrigir, adiar e consultar.
 import { h, cru, iso, dia, data, somaMin, somaDias, novoId, num, quandoTexto, rede, acharEndereco } from './util.js';
-import { estado, mudar, enderecoValido, guardarFoto, tirarFoto } from './dados.js';
+import { estado, mudar, comparar, juntar, enderecoValido, guardarFoto, tirarFoto } from './dados.js';
 import { preparar, mostrar } from './fotos.js';
 import { TERMOS } from './termos.js';
 import { desenharPote } from './desenhos.js';
 import { PASSOS, PASSOS_LEVAIN, acharPasso, eventoDoPasso, devolutiva, detalhes } from './passos.js';
 import { prepararSom } from './som.js';
-import { ligado, comAvisos } from './agente.js';
+import { ligado, comAvisos, linkTutor, enderecoTutor, guardarTutor, textoParaTutor } from './agente.js';
 import { ETAPAS, NIVEIS, LUGARES, lugarEm, levain, fornada, chamar, noGenero, nivelTexto, proporcao, novoEvento, corrigir, ativos, fornadaAtual, proximaFornada } from './regras.js';
 
 const $ = document.getElementById('folha');
@@ -269,12 +269,36 @@ export function fichaFornada(id) {
       });
     });
 }
+/** Mostra o que veio no arquivo, com tudo marcado menos o que já parece estar no caderno. */
+export function juntarRegistros(j, depois) {
+  const l = comparar(j), agora = new Date(), novos = l.filter(v => !v.igual); let dia0 = '';
+  const linha = ({ x, igual, parecido }) => h`<label class="opcao entrada">${igual ? '' : h`<input type="checkbox" name="id" value="${x.id}" ${parecido ? '' : cru('checked')}>`}${x.dados.fotoId && j.fotos?.[x.dados.fotoId] ? h`<img src="${j.fotos[x.dados.fotoId]}" alt="">` : ''}<span><b>${x.titulo}</b><small>${x.sujeito === 'levain' ? estado().levain?.nome || 'Levain' : 'Pão'}, ${quandoTexto(x, agora)}</small>${[detalhes(x.dados), x.texto].filter(Boolean).map(t => h`<small>${t}</small>`)}${igual ? h`<small class="ja">Já está no caderno.</small>` : parecido ? h`<small class="ja">Parece com "${parecido.titulo}", ${quandoTexto(parecido, agora)}. Marque só se for outra coisa.</small>` : ''}</span></label>`;
+  abrir('Juntar ao caderno', h`<p>${j.descricao || 'Escolha o que entra no caderno.'} O que você já anotou continua como está.</p><fieldset><legend>${novos.length ? 'Confira e desmarque o que não aconteceu assim' : 'Tudo deste arquivo já está no caderno'}</legend>${l.map(linha)}</fieldset><div class="acoes fixas">${novos.length ? h`<button class="bt forte">Juntar os marcados</button>` : ''}</div>`,
+    async d => { const ids = d.getAll('id'); if (!ids.length) return 'Marque pelo menos um registro.'; const n = await juntar(j, ids); return () => { fechar(); depois(n); }; });
+}
+export function tutor(pergunta = '') {
+  const f = abrir('Perguntar ao tutor', h`<p>O tutor fica no Claude. Eu copio sua pergunta com um resumo do caderno e abro o Claude. Lá, é só colar e enviar.</p><label class="campo"><span>Sua pergunta</span><textarea name="pergunta" rows="4" maxlength="1200">${pergunta}</textarea></label>
+  <div class="acoes"><a class="bt forte" data-abrir href="${enderecoTutor()}" target="_blank" rel="noopener">Copiar e abrir o Claude</a></div>
+  <p class="menor">O resumo leva os dados do levain e do pão e os últimos registros. Fotos não vão: se precisar, mande a foto por lá.</p>
+  <details class="receita" ${linkTutor() ? '' : cru('open')}><summary>Link da conversa com o tutor</summary><label class="campo"><span>Cole aqui o link da conversa</span><small>Sem ele, abro a página inicial do Claude. O link fica só neste aparelho.</small><input name="link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" value="${linkTutor()}"></label></details>`);
+  const a = f.querySelector('[data-abrir]'), erro = f.querySelector('.erro'), falar = t => { erro.textContent = t; erro.hidden = false; };
+  a.onclick = ev => {
+    const p = f.elements.pergunta.value.trim(); erro.hidden = true;
+    if (!p) { ev.preventDefault(); return falar('Escreva sua pergunta primeiro.'); }
+    if (!guardarTutor(acharEndereco(f.elements.link.value))) { ev.preventDefault(); return falar('O link precisa começar com https://claude.ai/.'); }
+    a.href = enderecoTutor();
+    // A cópia começa no próprio toque e o link abre em seguida: o iPhone só permite os dois assim.
+    navigator.clipboard.writeText(textoParaTutor(p, estado(), new Date())).catch(() => falar('Não consegui copiar neste aparelho. Escreva a pergunta direto no Claude.'));
+  };
+}
+/** `id` é o pão, "levain" ou vazio, quando a pessoa escolhe sobre o que está escrevendo. */
 export function diario(id) {
-  const f = estado().fornadas.find(x => x.id === id); if (!f) return;
-  abrir('Escrever no diário', h`<p><b>${f.nome}</b></p>${texto('', 'O que aconteceu ou o que você percebeu')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte">Guardar no diário</button></div>`,
+  const e = estado(), alvos = [...[...e.fornadas].reverse().map(f => [f.id, f.nome]), ...(e.levain ? [['levain', e.levain.nome || 'Meu levain']] : []), ['geral', 'Outra coisa']], fixo = alvos.find(([k]) => k === id);
+  abrir('Escrever no diário', h`${fixo ? h`<p><b>${fixo[1]}</b></p>` : h`<label class="campo"><span>Sobre</span><select name="alvo">${opcoes(alvos, fornadaAtual(e)?.id || alvos[0][0])}</select></label>`}${texto('', 'O que aconteceu ou o que você percebeu')}${campoFoto('Foto (opcional)')}${quando()}<div class="acoes"><button class="bt forte">Guardar no diário</button></div>`,
     async d => {
       const er = conferirQuando(d.get('quando')), arq = d.get('foto'), t = d.get('texto').trim(); if (er) return er; if (!t && !arq?.size) return 'Escreva alguma coisa ou escolha uma foto.';
-      const gravar = fotoId => mudar(e => { e.eventos.push(novoEvento({ tipo: 'nota', sujeito: 'massa', fornadaId: id, quando: d.get('quando'), titulo: 'Anotação no diário', texto: t, dados: fotoId ? { fotoId } : {} })); });
+      const alvo = fixo ? id : d.get('alvo'), sobre = alvo === 'levain' || alvo === 'geral' ? { sujeito: alvo } : { sujeito: 'massa', fornadaId: alvo };
+      const gravar = fotoId => mudar(e => { e.eventos.push(novoEvento({ tipo: 'nota', ...sobre, quando: d.get('quando'), titulo: 'Anotação no diário', texto: t, dados: fotoId ? { fotoId } : {} })); });
       if (arq?.size) return comFoto(arq, gravar); await gravar();
     }, previa);
 }

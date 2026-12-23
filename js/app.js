@@ -1,6 +1,6 @@
 // Liga tudo: navegação, desenho da tela, conversa, voz e cópia dos dados.
 import { h, dia, novoId, iso } from './util.js';
-import { iniciar, estado, mudar, aoMudar, validar, substituir, anterior, emBranco, exportar, enderecoValido } from './dados.js';
+import { iniciar, estado, mudar, aoMudar, validar, validarRegistros, substituir, anterior, emBranco, exportar, enderecoValido } from './dados.js';
 import { conversar, escolher, semAgente, dizer as responder } from './interprete.js';
 import { telas, menus, boasVindas, contagem } from './telas.js';
 import { mostrar } from './fotos.js';
@@ -11,7 +11,7 @@ import * as A from './agente.js';
 
 const $ = i => document.getElementById(i), main = $('conteudo');
 const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
-const ui = { rascunho: '', ditando: false, falando: null, tudo: false, passos: false, assunto: '', podeDitar: !!Fala && window.isSecureContext, temAnterior: false, agente: null };
+const ui = { rascunho: '', ditando: false, falando: null, tudo: false, sobre: '', passos: false, assunto: '', podeDitar: !!Fala && window.isSecureContext, temAnterior: false, agente: null };
 try { ui.rascunho = localStorage.getItem('rascunho') || ''; } catch { /* sem rascunho */ }
 const guardarRascunho = v => { ui.rascunho = v; try { v ? localStorage.setItem('rascunho', v) : localStorage.removeItem('rascunho'); } catch { /* segue sem */ } };
 
@@ -24,7 +24,8 @@ function desenhar() {
   if (html === ultimo) return; ultimo = html;
   const a = document.activeElement, sel = a?.id === 'mensagem' ? [a.selectionStart, a.selectionEnd] : null;
   const chave = !main.contains(a) || a === main ? null : a.id ? '#' + a.id : a.dataset.acao ? `[data-acao="${a.dataset.acao}"]${a.dataset.id ? `[data-id="${a.dataset.id}"]` : ''}` : null;
-  main.innerHTML = html; mostrar(main); mostrarCartao(main, e?.levain); mostrarEtiquetas(main);
+  const abertas = [...main.querySelectorAll('details[open][id]')].map(d => d.id);
+  main.innerHTML = html; for (const i of abertas) { const d = $(i); if (d) d.open = true; } mostrar(main); mostrarCartao(main, e?.levain); mostrarEtiquetas(main);
   if (sel) { $('mensagem')?.focus({ preventScroll: true }); $('mensagem')?.setSelectionRange(...sel); } else if (chave) main.querySelector(chave)?.focus({ preventScroll: true });
 }
 function navegar(primeira) {
@@ -47,9 +48,9 @@ let vez = Promise.resolve();
 const consultar = (texto, frases) => { vez = vez.then(() => responderComAgente(texto, frases)).catch(x => { console.error(x); avisar('Não consegui guardar a resposta.'); }); };
 async function responderComAgente(texto, frases) {
   let relogio; const antes = estado().mensagens.length;
-  ui.agente = { texto: '', busca: false }; desenhar(); main.querySelector('.fala:last-child')?.scrollIntoView({ block: 'nearest' });
+  ui.agente = { texto: '' }; desenhar(); main.querySelector('.fala:last-child')?.scrollIntoView({ block: 'nearest' });
   try {
-    const r = await A.perguntar(texto, (t, busca) => { ui.agente = { texto: t, busca: !!busca }; relogio ||= setTimeout(() => { relogio = 0; if (ui.agente) desenhar(); }, 150); });
+    const r = await A.perguntar(texto, t => { ui.agente = { texto: t }; relogio ||= setTimeout(() => { relogio = 0; if (ui.agente) desenhar(); }, 150); });
     ui.agente = null;
     await mudar(e => {
       const novos = r.tutoriais.map(t => ({ ...t, id: novoId(), links: t.links.filter(enderecoValido), criadoEm: new Date().toISOString() })); (e.tutoriais ||= []).push(...novos);
@@ -102,8 +103,15 @@ async function baixar() {
   const b = new Blob([JSON.stringify(await exportar(), null, 1)], { type: 'application/json' }), a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = `atelie-do-levain-${dia(new Date())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); avisar('Cópia exportada. Ela contém todos os seus registros e fotos.');
 }
+/** Arquivo só com registros: a pessoa escolhe quais entram, e nada do caderno é trocado. */
+function receber(j) {
+  let er; try { er = validarRegistros(j); } catch { er = 'O arquivo está com formato inválido.'; } if (er) return avisar(er + ' Nada mudou no seu caderno.');
+  if (!estado()) return avisar('Este arquivo completa um caderno que já existe. Comece o seu primeiro.');
+  F.juntarRegistros(j, async n => { ui.temAnterior = !!await anterior(); location.hash = '#/diario'; desenhar(); avisar(n === 1 ? '1 registro entrou no caderno.' : `${n} registros entraram no caderno.`); });
+}
 const importar = () => pedirArquivo('application/json,.json', async arq => {
   let j; try { j = JSON.parse(await arq.text()); } catch { return avisar('Não consegui ler esse arquivo.'); }
+  if (j?.app === 'atelie-do-levain' && j.juntar) return receber(j);
   let er; try { er = validar(j); } catch { er = 'O arquivo está com formato inválido.'; } if (er) return avisar(er + ' Nada mudou no seu caderno.');
   const trocar = async () => { await substituir(j); ui.temAnterior = !!await anterior(); ultimo = ''; navegar(); avisar('Cópia importada.'); };
   if (!estado()) return trocar().catch(x => { console.error(x); avisar('Não consegui importar.'); });
@@ -115,7 +123,7 @@ const acoes = {
   escolher: async b => { const n = estado().mensagens.length; await mudar(e => escolher(e, b.dataset.id, +b.dataset.i)); depoisDeResponder(n); },
   etapa: () => F.etapa(), 'etapa-levain': () => F.etapa('levain'), timer: F.timerLivre, tutorial: b => F.tutorial(b.dataset.id), 'apagar-tutorial': b => F.apagarTutorial(b.dataset.id), observar: () => F.observar(), lugar: F.mudarLugar, batizar: F.batizar, calcular: F.calcular, temperatura: F.temperatura,
   sos: () => F.sos(estado().levain && F.observar), termo: b => F.termo(b.dataset.id), passos: () => { ui.passos = !ui.passos; desenhar(); },
-  'mais-hoje': () => F.maisHoje(), 'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id),
+  'mais-hoje': () => F.maisHoje(), 'mais-levain': F.maisLevain, 'mais-fornada': () => F.maisFornada(), ficha: b => F.fichaFornada(b.dataset.id), diario: b => F.diario(b.dataset.id), tutor: () => F.tutor(ui.rascunho.trim()), sobre: b => { ui.sobre = b.dataset.id; desenhar(); },
   foto: b => F.foto(b.dataset.id), 'ver-foto': b => F.verFoto(b.dataset.id),
   link: b => F.link(b.dataset.id), 'apagar-link': b => F.apagarLink(b.dataset.id, () => avisar('Link apagado.')), assunto: b => { ui.assunto = b.dataset.assunto; desenhar(); }, ditar, ouvir: b => ouvir(b.dataset.id), tudo: () => { ui.tudo = !ui.tudo; desenhar(); },
   corrigir: b => F.corrigirRegistro(b.dataset.id), anular: async b => { await F.anular(b.dataset.id); avisar('Registro anulado. Ele continua no histórico.'); }, restaurar: b => F.anular(b.dataset.id, false),

@@ -3,7 +3,7 @@ import { h, cru, hora, dia, diaLongo, diaCurto, diaRelativo, data, iso, quandoTe
 import { ETAPAS, ativos, ordenar, fornada, fornadaAtual, hidratacao, levain, chamar, noGenero, LUGARES, lugarEm, nivelTexto, proporcao, tarefas, horaTarefa, passos, saudacao, mensagemDoDia } from './regras.js';
 import { TERMOS } from './termos.js';
 import { emAndamento, detalhes } from './passos.js';
-import { ligado, comAvisos, podeAvisar } from './agente.js';
+import { ligado, comAvisos, podeAvisar, qualIa } from './agente.js';
 import { PECAS, CORES } from './marca.js';
 import { CARIMBO, RAMO, desenharPote } from './desenhos.js';
 
@@ -29,8 +29,8 @@ const termo = (k, rotulo) => h`<button type="button" class="termo" data-acao="te
 const id = x => `data-id="${String(x).replace(/[^\w-]/g, '')}"`;
 
 export function menus(rota) {
-  const at = r => rota === r || (r === 'hoje' && rota === 'registros') ? cru('aria-current="page"') : '';
-  const emMais = ['mais', 'calculadoras', 'diario', 'descobertas', 'tutoriais', 'marca', 'ajustes'].includes(rota);
+  const at = r => rota === r || (r === 'diario' && rota === 'registros') ? cru('aria-current="page"') : '';
+  const emMais = ['mais', 'calculadoras', 'diario', 'registros', 'descobertas', 'tutoriais', 'marca', 'ajustes'].includes(rota);
   return {
     lateral: h`<div class="marca">${cru(RAMO)}<span>Ateliê do Levain</span></div>${AREAS.map(([r, n]) => h`<a class="item" href="#/${r}" ${at(r)}>${I[r]}${n}</a>`)}<a class="item fim" href="#/ajustes" ${at('ajustes')}>${I.ajustes}Ajustes</a>`,
     inferior: h`${AREAS.slice(0, 4).map(([r, n]) => h`<a href="#/${r}" ${at(r)}>${I[r]}<span>${n}</span></a>`)}<a href="#/mais" ${emMais ? cru('aria-current="page"') : ''}>${I.mais}Mais</a>`,
@@ -55,9 +55,35 @@ function galeria(l, agora, alvo) {
 /** Versão curta, para a linha do dia. */
 const registroCurto = x => { const d = x.dados, g = d.levain && d.farinha && d.agua; return h`<li class="registro curto"><span class="margem">${horaRegistro(x)}</span><div class="corpo"><div><b>${x.titulo}</b><p class="menor">${g ? `${num(d.levain)} g de levain + ${num(d.farinha)} g de farinha + ${num(d.agua)} g de água = ${num(d.levain + d.farinha + d.agua)} g` : [detalhes(x.dados), x.texto !== x.titulo && x.texto].filter(Boolean).join(' ')}</p>${miniatura(x)}</div><button type="button" class="bt icone" data-acao="corrigir" ${cru(id(x.id))} aria-label="Corrigir registro: ${x.titulo}">${I.lapis}</button></div></li>`; };
 const linhas = (l, agora, e, vazio) => l.length ? h`<ol class="linha">${l.map(x => registro(x, agora, e))}</ol>` : h`<p class="menor">${vazio}</p>`;
-function porDia(l, agora, e) {
-  const g = new Map(); for (const x of ordenar(l)) { const k = x.quando.slice(0, 10); g.set(k, [...(g.get(k) || []), x]); }
-  return [...g].reverse().map(([k, v]) => h`<h3 class="dia-titulo">${diaLongo(data(k))}</h3>${linhas(v, agora, e)}`);
+
+/* ---------- Diário ---------- */
+/** O dia de um pão ou do levain em linhas curtas, só hora e nome. Repetições seguidas viram uma só. */
+function resumoDoDia(l) {
+  const p = [];
+  for (const x of l) {
+    if (['nota', 'foto', 'ficha'].includes(x.tipo)) continue;
+    const u = p[p.length - 1]; if (u?.x.titulo === x.titulo) u.n++; else p.push({ x, n: 1 });
+  }
+  return p.length ? h`<ol class="resumo">${p.map(({ x, n }) => h`<li><b>${horaRegistro(x)}</b><span>${x.titulo}${n > 1 ? `, ${n} vezes` : ''}</span></li>`)}</ol>` : '';
+}
+/** Uma página por dia: fotos, o que a pessoa escreveu e um resumo. Os horários e as correções ficam em uma parte que abre. */
+function paginasDoDia(e, agora, quais, onde) {
+  const g = new Map(); for (const x of ordenar(e.eventos.filter(quais))) { const k = x.quando.slice(0, 10); g.set(k, [...(g.get(k) || []), x]); }
+  const nomes = new Map([...[...e.fornadas].reverse().map(f => [f.id, f.nome]), ['levain', e.levain?.nome || 'Meu levain'], ['geral', 'Outras coisas']]), de = x => x.fornadaId || (x.sujeito === 'levain' ? 'levain' : 'geral');
+  return [...g].reverse().map(([k, l]) => {
+    const v = l.filter(x => !x.anulado), fotos = v.filter(x => x.dados.fotoId), d = diaRelativo(k, agora), grupos = [...nomes].map(([id, nome]) => [id, nome, v.filter(x => de(x) === id)]).filter(x => x[2].length);
+    return h`<article class="cartao pagina-dia"><h2>${diaLongo(data(k))}</h2>${['hoje', 'ontem'].includes(d) ? h`<p class="menor">${d[0].toUpperCase() + d.slice(1)}</p>` : ''}
+    ${fotos.length ? h`<ul class="tira">${fotos.map(x => h`<li>${miniatura(x)}<span class="menor">${horaRegistro(x)}</span></li>`)}</ul>` : ''}
+    ${grupos.map(([id, nome, w]) => { const escritos = w.filter(x => x.texto && x.texto !== x.titulo && (x.tipo === 'nota' || x.tipo === 'foto' || x.texto.length > 60)); return h`<section>${onde === 'diario' ? h`<h3>${nome}</h3>` : ''}${escritos.map(x => h`<blockquote>${x.texto}</blockquote>`)}${resumoDoDia(w)}</section>`; })}
+    <details id="dia-${onde}-${k}"><summary>Ver hora por hora e corrigir</summary>${linhas(l, agora, e)}</details></article>`;
+  });
+}
+function diario(e, agora, ui) {
+  const tem = [...[...e.fornadas].reverse().map(f => [f.id, f.nome]), ['levain', e.levain?.nome || 'Meu levain']].filter(([k]) => e.eventos.some(x => k === 'levain' ? x.sujeito === k : x.fornadaId === k)), sobre = tem.some(([k]) => k === ui.sobre) ? ui.sobre : '';
+  const pg = paginasDoDia(e, agora, x => !sobre || (sobre === 'levain' ? x.sujeito === 'levain' : x.fornadaId === sobre), 'diario');
+  return pagina('Diário', 'Um dia por página: as fotos, o que você escreveu e um resumo do que fez.', h`<div class="fila folga">${bt('diario', 'Escrever no diário', 'forte', sobre ? id(sobre) : '')}</div>
+  ${tem.length > 1 ? h`<div class="filtros" role="group" aria-label="Mostrar no diário">${[['', 'Tudo'], ...tem].map(([k, n]) => h`<button type="button" class="bt" data-acao="sobre" data-id="${k}" aria-pressed="${k === sobre ? 'true' : 'false'}">${n}</button>`)}</div>` : ''}
+  ${pg.length ? h`<div class="dias">${pg}</div>` : h`<p>O diário começa sozinho: tudo o que você registrar aparece aqui, dia por dia.</p>`}`);
 }
 
 /* ---------- Hoje ---------- */
@@ -123,7 +149,7 @@ function cartaoAgora(e, agora, ui) {
 }
 /** Mostra os endereços de um texto como links que dá para tocar. */
 const comLinks = t => t.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]*])/).map((p, i) => i % 2 ? h`<a href="${p}" target="_blank" rel="noopener noreferrer">${rede(p) || dominio(p)}<span class="so-leitor"> (abre em outra janela)</span></a>` : p);
-const pensando = a => h`<li class="fala assistente pensando"><span class="so-leitor">Agente: </span>${a.texto ? h`<p>${comLinks(a.texto)}</p>` : ''}<p class="menor">${a.busca ? 'Procurando na internet...' : a.texto ? 'Escrevendo...' : 'Lendo o caderno...'}</p></li>`;
+const pensando = a => h`<li class="fala assistente pensando"><span class="so-leitor">Agente: </span>${a.texto ? h`<p>${comLinks(a.texto)}</p>` : ''}<p class="menor">${a.texto ? 'Escrevendo...' : 'Lendo o caderno...'}</p></li>`;
 function fala(m, e, agora, falando) {
   if (m.de === 'pessoa') return h`<li class="fala pessoa"><span class="so-leitor">Você: </span><p>${m.texto}</p></li>`;
   const evs = (m.eventoIds || []).map(i => e.eventos.find(x => x.id === i)).filter(Boolean);
@@ -136,7 +162,7 @@ function linhaDoDia(e, agora) {
   const todos = ativos(e), k = dia(agora); let l = todos.filter(x => x.quando.slice(0, 10) === k), aviso = '';
   if (!l.length && todos.length) { const u = todos[todos.length - 1].quando; l = todos.filter(x => x.quando.slice(0, 10) === u.slice(0, 10)); aviso = `Nada anotado hoje ainda. Os últimos registros são de ${diaRelativo(u, agora)}:`; }
   const corte = l.slice(-8);
-  return h`<section aria-labelledby="t-lin"><h2 id="t-lin">Linha do dia</h2>${aviso ? h`<p class="menor">${aviso}</p>` : ''}${l.length ? h`<ol class="linha curta">${corte.map(registroCurto)}</ol>` : h`<p>Nada anotado ainda. O que você registrar aparece aqui, em ordem de horário.</p>`}<a class="bt leve" href="#/registros">${l.length > 8 ? `Ver os outros ${l.length - 8} e todos os dias` : 'Ver todos os registros'}</a></section>`;
+  return h`<section aria-labelledby="t-lin"><h2 id="t-lin">Linha do dia</h2>${aviso ? h`<p class="menor">${aviso}</p>` : ''}${l.length ? h`<ol class="linha curta">${corte.map(registroCurto)}</ol>` : h`<p>Nada anotado ainda. O que você registrar aparece aqui, em ordem de horário.</p>`}<a class="bt leve" href="#/diario">${l.length > 8 ? `Ver os outros ${l.length - 8} no Diário` : 'Abrir o Diário'}</a></section>`;
 }
 export function hoje(e, agora, ui) {
   const p = e.perfil, falas = ui.tudo ? e.mensagens : e.mensagens.slice(Math.max(0, e.mensagens.findLastIndex(m => m.de === 'pessoa')));
@@ -147,8 +173,8 @@ export function hoje(e, agora, ui) {
   <div class="coluna">${cartaoLevain(e, agora, true)}${cartaoFornada(e, agora, undefined, true)}
   <div><form class="caixa" id="conversar"><label for="mensagem">O que vamos fazer hoje?</label><textarea id="mensagem" maxlength="1200" enterkeyhint="send" placeholder="Terminei a última rodada de dobras." aria-describedby="dica">${ui.rascunho}</textarea>
   <div class="pe">${ui.podeDitar ? h`<button type="button" class="bt mic" data-acao="ditar" aria-pressed="${ui.ditando ? 'true' : 'false'}">${I.mic}${ui.ditando ? 'Parar' : 'Ditar'}</button>` : ''}<button class="bt forte">Enviar</button></div>
-  <p class="dica" id="dica">${ui.ditando ? 'Ouvindo. O texto aparece acima e só vai quando você tocar em Enviar.' : `${ligado() ? 'Conte o que fez ou pergunte. Ações claras vão para o caderno, e as dúvidas vão para o agente, que pode errar.' : 'Sou uma assistente simples, sem inteligência artificial. Registro ações claras e pergunto na dúvida.'}${ui.podeDitar ? '' : ' Para ditar, use o microfone do teclado.'}`}</p></form>
-  <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', `Observar ${chamar(e.levain)}`)}${bt('calcular', 'Calcular alimentação')}${bt('timer', 'Novo timer')}</div>
+  <p class="dica" id="dica">${ui.ditando ? 'Ouvindo. O texto aparece acima e só vai quando você tocar em Enviar.' : `${ligado() ? 'Conte o que fez ou pergunte. Ações claras vão para o caderno, e as dúvidas vão para o agente. Ele é uma IA e pode errar.' : 'Sou uma assistente simples, sem inteligência artificial. Registro ações claras e pergunto na dúvida.'}${ui.podeDitar ? '' : ' Para ditar, use o microfone do teclado.'}`}</p></form>
+  <div class="sugestoes" role="group" aria-label="Sugestões rápidas">${bt('etapa', 'Registrar etapa')}${bt('observar', `Observar ${chamar(e.levain)}`)}${bt('calcular', 'Calcular alimentação')}${bt('timer', 'Novo timer')}${bt('tutor', 'Perguntar ao tutor')}</div>
   ${falas.length ? h`<section class="conversa" aria-labelledby="t-conv"><div class="cab"><h2 id="t-conv">Conversa</h2>${e.mensagens.length > falas.length || ui.tudo ? bt('tudo', ui.tudo ? 'Mostrar só a última' : 'Ver conversa inteira', 'leve') : ''}</div><ul class="falas">${falas.map(m => fala(m, e, agora, ui.falando))}${ui.agente ? pensando(ui.agente) : ''}</ul></section>` : ''}</div></div></div>${mais('mais-hoje', 'Adicionar um registro')}`;
 }
 
@@ -181,19 +207,17 @@ function marca(e) {
   <section class="folga"><h2>Letras</h2><p class="amostra">Newsreader, para títulos e nomes.</p><p>Instrument Sans, para textos e instruções.</p></section>`);
 }
 export const telas = {
-  hoje, descobertas, marca, tutoriais,
-  levain: (e, a) => pagina('Meu levain', '', h`${timers(e)}<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Histórico</h2>${e.eventos.some(x => x.sujeito === 'levain') ? porDia(e.eventos.filter(x => x.sujeito === 'levain'), a, e) : h`<p>Nenhum registro ainda.</p>`}</section></div>${mais('mais-levain', e.levain ? 'Adicionar em Meu levain' : 'Adicionar meu levain')}`),
-  fornadas: (e, a) => pagina('Fornadas', 'Cada pão tem sua ficha, suas fotos e seu diário. O passo a passo guiado chega na fase 4.', h`${timers(e)}${e.fornadas.length ? [...e.fornadas].reverse().map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Diário deste pão</h2><div class="fila"><button type="button" class="bt" data-acao="diario" ${cru(id(f.id))}>Escrever no diário</button></div>${porDia(e.eventos.filter(x => x.fornadaId === f.id), a)}</section></div>`) : h`<section class="cartao"><p>Nenhum pão no caderno ainda. Adicione o que você está fazendo agora, mesmo que já tenha começado.</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`}${mais('mais-fornada', 'Adicionar em Fornadas')}`),
-  registros: (e, a) => pagina('Todos os registros', 'Corrigir ou anular nunca apaga: a versão anterior continua guardada.', e.eventos.length ? porDia(e.eventos, a, e) : h`<p>Nenhum registro ainda.</p>`),
+  hoje, descobertas, marca, tutoriais, diario, registros: diario,
+  levain: (e, a) => pagina('Meu levain', '', h`${timers(e)}<div class="grade"><div>${cartaoLevain(e, a)}${galeria(e.eventos.filter(x => x.sujeito === 'levain'), a, 'levain')}</div><section><h2>Dia a dia</h2>${e.eventos.some(x => x.sujeito === 'levain') ? h`<div class="dias">${paginasDoDia(e, a, x => x.sujeito === 'levain', 'levain')}</div>` : h`<p>Nenhum registro ainda.</p>`}</section></div>${mais('mais-levain', e.levain ? 'Adicionar em Meu levain' : 'Adicionar meu levain')}`),
+  fornadas: (e, a) => pagina('Fornadas', 'Cada pão tem sua ficha, suas fotos e sua história.', h`${timers(e)}${e.fornadas.length ? [...e.fornadas].reverse().map(f => h`<div class="grade"><div>${cartaoFornada(e, a, f)}${galeria(e.eventos.filter(x => x.fornadaId === f.id), a, f.id)}</div><section><h2>Dia a dia deste pão</h2><div class="fila"><button type="button" class="bt" data-acao="diario" ${cru(id(f.id))}>Escrever no diário</button></div><div class="dias">${paginasDoDia(e, a, x => x.fornadaId === f.id, `pao-${f.id}`)}</div></section></div>`) : h`<section class="cartao"><p>Nenhum pão no caderno ainda. Adicione o que você está fazendo agora, mesmo que já tenha começado.</p><div class="fila">${bt('mais-fornada', 'Adicionar um pão', 'forte')}</div></section>`}${mais('mais-fornada', 'Adicionar em Fornadas')}`),
   receitas: () => vazia('Receitas', 'Aqui vão ficar suas receitas, com a original preservada e uma versão para cada adaptação. Também terá ideias para usar o descarte do levain.', 3, h`<a class="bt" href="#/fornadas">Ver os ingredientes do pão atual</a>`),
   calculadoras: () => pagina('Calculadoras', '', h`<div class="grade"><section class="cartao"><h2>Alimentação do levain</h2><p>Diga quanto levain fica no pote e a ${termo('proporcao', 'proporção')}. Eu calculo a farinha e a água.</p><div class="fila">${bt('calcular', 'Calcular alimentação', 'forte')}</div></section><section><p class="etq">Em preparo, para a fase 3</p><p>Hidratação da massa e ajuste da receita para mais ou menos pães.</p></section></div><section class="folga"><h2>Termos</h2><p class="menor">Toque para ver uma explicação curta.</p><div class="fila folga">${Object.entries(TERMOS).map(([k, x]) => h`<button type="button" class="bt" data-acao="termo" data-id="${k}">${x.nome}</button>`)}</div></section>`),
-  diario: () => vazia('Diário', 'O diário vai contar a história dos seus pães: crosta, miolo, volume, sabor e o que você aprendeu com cada um.', 4, h`<a class="bt" href="#/registros">Ver os registros de agora</a>`),
   mais: () => pagina('Mais', '', h`<ul class="lista-mais">${[...AREAS.slice(4), ['ajustes', 'Ajustes']].map(([r, n]) => h`<li><a href="#/${r}">${I[r]}${n}</a></li>`)}</ul>`),
   ajustes: (e, a, ui) => pagina('Ajustes', '', h`<div class="grade"><form class="cartao pilha" id="perfil" novalidate><h2>Seu ateliê</h2><label class="campo"><span>Nome</span><input name="nome" value="${e.perfil.nome}" maxlength="40" autocomplete="off"></label><label class="campo"><span>Cidade</span><input name="cidade" value="${e.perfil.cidade}" maxlength="60" autocomplete="off"></label><label class="campo curto"><span>Temperatura da cozinha, em °C</span><input name="temperatura" inputmode="decimal" value="${num(e.perfil.temperatura)}" autocomplete="off"></label><p class="erro" role="alert" hidden></p><button class="bt forte">Guardar</button></form>
-  <section class="cartao pilha"><h2>Cópia dos dados</h2><p>O caderno fica guardado só neste navegador, sem sincronizar com outros aparelhos. Exporte de vez em quando: se os dados do navegador forem limpos, a cópia traz o caderno de volta.</p><div class="fila">${bt('exportar', 'Exportar cópia', 'forte')}${bt('importar', 'Importar cópia')}</div>${ui.temAnterior ? h`<div><p class="menor">Há um caderno guardado de antes da última importação.</p>${bt('voltar-importacao', 'Voltar ao caderno anterior')}</div>` : ''}</section>${cartaoAgente()}</div><p class="menor folga">Versão ${VERSAO} do aplicativo. Ele procura a versão nova quando você o abre com internet.</p>`),
+  <section class="cartao pilha"><h2>Cópia dos dados</h2><p>O caderno fica guardado só neste navegador, sem sincronizar com outros aparelhos. Exporte de vez em quando: se os dados do navegador forem limpos, a cópia traz o caderno de volta. Um arquivo só com registros é juntado ao caderno, sem trocar nada.</p><div class="fila">${bt('exportar', 'Exportar cópia', 'forte')}${bt('importar', 'Importar cópia')}</div>${ui.temAnterior ? h`<div><p class="menor">Há um caderno guardado de antes da última importação.</p>${bt('voltar-importacao', 'Voltar ao caderno anterior')}</div>` : ''}</section>${cartaoAgente()}</div><p class="menor folga">Versão ${VERSAO} do aplicativo. Ele procura a versão nova quando você o abre com internet.</p>`),
 };
 function cartaoAgente() {
-  const oque = h`<p class="menor">Quando você pergunta, vão para a IA a pergunta, a conversa recente, os dados do levain e do pão e os últimos registros. Seu nome, sua cidade e suas fotos do caderno não são enviados, a menos que você os escreva na conversa.</p>`;
+  const oque = h`<p class="menor">Quando você pergunta, vão para a IA ${ligado() ? qualIa() : 'gratuita da Cloudflare'} a pergunta, a conversa recente, os dados do levain e do pão e os últimos registros. Seu nome, sua cidade e suas fotos do caderno não são enviados, a menos que você os escreva na conversa.</p>`;
   if (!ligado()) return h`<form class="cartao pilha" id="agente" novalidate><h2>Agente e avisos</h2><p>Ligue o app ao seu servidor para tirar dúvidas com a IA e receber o aviso dos timers com o celular bloqueado.</p><label class="campo"><span>Endereço do servidor</span><input name="endereco" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="atelie-tutor.exemplo.workers.dev"></label><label class="campo"><span>Senha</span><small>A mesma que você criou na Cloudflare.</small><input name="senha" type="password" autocomplete="off"></label><p class="erro" role="alert" hidden></p><button class="bt forte">Ligar o agente</button>${oque}</form>`;
   return h`<section class="cartao pilha"><h2>Agente e avisos</h2><p><b>O agente está ligado.</b> Pergunte em Hoje, na caixa de conversa.</p>${comAvisos() ? h`<p><b>Os avisos estão ligados.</b> Os timers avisam mesmo com o celular bloqueado.</p><div class="fila">${bt('testar-aviso', 'Testar o aviso')}</div>` : podeAvisar() ? h`<p>Falta ligar os avisos, para o timer chamar você com o celular bloqueado.</p><div class="fila">${bt('avisos', 'Ligar os avisos', 'forte')}</div>` : h`<p>Para receber avisos no iPhone, abra o Ateliê pelo ícone da Tela de Início.</p>`}${oque}<div class="fila">${bt('agente-desligar', 'Desligar o agente', 'leve')}</div></section>`;
 }

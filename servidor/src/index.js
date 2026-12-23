@@ -1,4 +1,5 @@
-// Servidor do Ateliê: protege a chave da IA e manda os avisos dos timers.
+// Servidor do Ateliê: conversa com a IA e manda os avisos dos timers.
+// A IA é a gratuita da Cloudflare. A do Claude, paga, fica em espera até existir o segredo ANTHROPIC_API_KEY.
 // Não guarda perguntas nem registros. Dos timers, guarda só o horário e o endereço de aviso do aparelho.
 import { DurableObject } from 'cloudflare:workers';
 import { responder } from './agente.js';
@@ -22,6 +23,15 @@ export default {
     r = new Response(r.body, r); for (const [k, v] of Object.entries(cors)) r.headers.set(k, v); return r;
   },
 };
+/** Traduz a falha da IA para um motivo que o app sabe explicar. */
+function motivo(x) {
+  const t = x?.message || '';
+  if (x?.status === 401) return 'chave';
+  if (/credit balance/i.test(t)) return 'credito';
+  if (/\b(4006|3036)\b|daily free allocation/i.test(t)) return 'cota';
+  if ([429, 529].includes(x?.status) || /\b(3040|429)\b|capacity/i.test(t)) return 'ocupado';
+  return 'ia';
+}
 async function atender(req, env, ctx) {
   const casa = env.CASA.get(env.CASA.idFromName('casa')), rota = `${req.method} ${new URL(req.url).pathname}`;
   // O bloqueio vale só para quem errou, para um estranho não trancar a dona do lado de fora.
@@ -29,18 +39,18 @@ async function atender(req, env, ctx) {
   if (await casa.bloqueado(quem)) return json({ erro: 'muitas-tentativas' }, 429);
   if (!await senhaCerta(req, env)) { await casa.errou(quem); return json({ erro: 'senha' }, 401); }
   if (+req.headers.get('Content-Length') > 200_000) return json({ erro: 'grande' }, 413);
-  if (rota === 'GET /chave') return json({ chave: await casa.chavePublica(), ia: !!env.ANTHROPIC_API_KEY });
+  if (rota === 'GET /chave') return json({ chave: await casa.chavePublica(), ia: env.ANTHROPIC_API_KEY ? 'claude' : 'gratuita' });
   if (rota === 'POST /avisos') {
     const { assinatura, horarios } = await req.json();
     if (!enderecoDeAviso(assinatura) || !Array.isArray(horarios)) return json({ erro: 'formato' }, 400);
     const agora = Date.now(); await casa.marcar(assinatura, horarios.filter(h => Number.isFinite(h) && h > agora - 6e4 && h < agora + 7 * 864e5).slice(0, 50)); return json({ ok: true });
   }
   if (rota === 'POST /perguntar') {
-    if (!env.ANTHROPIC_API_KEY) return json({ erro: 'sem-chave' }, 503);
     const p = await req.json(); if (typeof p.pergunta !== 'string' || !p.pergunta.trim()) return json({ erro: 'formato' }, 400);
     if (!await casa.contarPergunta(+env.PERGUNTAS_POR_DIA)) return json({ erro: 'limite' }, 429);
     const { readable, writable } = new TransformStream(), w = writable.getWriter(), cod = new TextEncoder(), linha = x => w.write(cod.encode(JSON.stringify(x) + '\n'));
-    ctx.waitUntil(responder(env, p, linha, req.signal).catch(async x => { console.error(x?.name, x?.status, x?.message); await linha({ erro: x?.status === 401 ? 'chave' : x?.status === 429 || x?.status === 529 ? 'ocupado' : /credit balance/i.test(x?.message) ? 'credito' : 'ia' }).catch(() => {}); }).finally(() => w.close().catch(() => {})));
+    const ia = env.ANTHROPIC_API_KEY ? (await import('./agente-claude.js')).responder : responder;
+    ctx.waitUntil(ia(env, p, linha, req.signal).catch(async x => { console.error(x?.name, x?.status, x?.message); await linha({ erro: motivo(x) }).catch(() => {}); }).finally(() => w.close().catch(() => {})));
     return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
   return json({ erro: 'rota' }, 404);

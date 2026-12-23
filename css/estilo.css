@@ -307,3 +307,28 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .timer .bt { justify-self: start; margin-left: -8px; }
 .timer.acabou { background: var(--terra); }
 .andamento { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--palha) 30%, var(--fundo)); }
+
+/* Diário: uma página por dia */
+.dias { display: grid; gap: 18px; margin-top: 16px; }
+.pagina-dia { display: grid; gap: 14px; }
+.pagina-dia > h2 { font-size: 1.5rem; }
+.pagina-dia > h2 + .menor { margin-top: -12px; }
+.pagina-dia section { display: grid; gap: 8px; }
+.tira { display: flex; gap: 10px; margin: 0 -16px; padding: 2px 16px 6px; overflow-x: auto; scroll-snap-type: x proximity; }
+.tira li { flex: none; scroll-snap-align: center; text-align: center; }
+.tira .mini { width: 132px; height: 132px; margin: 0 0 4px; border-radius: 12px; }
+.pagina-dia blockquote { margin: 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--palha); font: 500 1.1875rem/1.45 var(--serifa); color: var(--verde); white-space: pre-line; }
+.resumo { display: grid; gap: 4px; }
+.resumo li { display: grid; grid-template-columns: 4.25rem 1fr; }
+.resumo b { color: var(--terra); font-weight: 600; }
+.pagina-dia details { border-top: 1px solid var(--linha); }
+.pagina-dia summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--verde); }
+.pagina-dia summary::after { content: '+'; margin-left: auto; font-size: 1.25rem; }
+.pagina-dia details[open] summary::after { content: '\2212'; }
+
+/* Juntar registros de um arquivo */
+.entrada { align-items: flex-start; padding: 12px 0; }
+.entrada input { flex: none; margin-top: 4px; }
+.entrada img { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: 10px; }
+.entrada small { display: block; font-size: .9375rem; color: var(--suave); }
+.entrada .ja { color: var(--terra); font-weight: 600; }
