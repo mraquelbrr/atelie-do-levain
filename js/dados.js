@@ -30,7 +30,8 @@ export async function iniciar() {
       const r = await fetch('dados/dados-iniciais.json', { cache: 'no-store' });
       if (r.ok) { const j = await r.json(); if (!validar(j)) await substituir(j, false); }
     } catch { /* sem arquivo: a tela de boas-vindas cuida disso */ }
-  } else await mudar(e => { e.links ||= []; }, true);
+  }
+  if (atual) await mudar(e => { e.links ||= []; juntarSugestoes(e); }, true);
   if (canal) canal.onmessage = async () => { atual = await pedir(db.transaction('caderno').objectStore('caderno').get('estado')); avisar(); };
   return atual;
 }
@@ -73,7 +74,7 @@ export function validar(j) {
 }
 
 export async function substituir(j, guardarAnterior = true) {
-  const { exportadoEm, fotos = {}, ...novo } = structuredClone(j); novo.links ||= [];
+  const { exportadoEm, fotos = {}, ...novo } = structuredClone(j); novo.links ||= []; juntarSugestoes(novo);
   const tx = db.transaction(['caderno', 'fotos'], 'readwrite'), c = tx.objectStore('caderno');
   // As fotos que já estavam aqui ficam, para dar para voltar ao caderno anterior.
   for (const [k, v] of Object.entries(fotos)) tx.objectStore('fotos').put(v, k);
@@ -84,8 +85,31 @@ export async function substituir(j, guardarAnterior = true) {
 }
 export const anterior = () => pedir(db.transaction('caderno').objectStore('caderno').get('antes-da-importacao'));
 
-export const emBranco = nome => ({ app: 'atelie-do-levain', formato: FORMATO, perfil: { nome, cidade: '', temperatura: 27, experiencia: '' }, levain: null, eventos: [], fornadas: [], tarefas: [], mensagens: [],
-  links: [['The Sourdough Journey', 'https://thesourdoughjourney.com/', 'Aprender'], ['Receitas com descarte, do Sourdough Tracker', 'https://sourdoughtracker.com/guides/sourdough-discard-recipes', 'Descarte']].map(([nome, url, assunto], i) => ({ id: 'link-' + i, nome, url, assunto, motivo: '', criadoEm: new Date().toISOString() })) });
+// Links que já vêm no aplicativo. Para incluir outros, acrescente no fim: a posição na lista é a identidade de cada um.
+const SUGESTOES = [
+  ['The Sourdough Journey', 'https://thesourdoughjourney.com/', 'Aprender'],
+  ['Receitas com descarte, do Sourdough Tracker', 'https://sourdoughtracker.com/guides/sourdough-discard-recipes', 'Descarte'],
+  ['The Perfect Loaf', 'https://www.theperfectloaf.com/', 'Aprender'],
+  ['Simplicity and a Starter', 'https://simplicityandastarter.com/category/sourdough-recipes/', 'Receitas'],
+  ['Foodbod Sourdough', 'https://foodbodsourdough.com/', 'Aprender'],
+  ['Little Spoon Farm', 'https://littlespoonfarm.com/', 'Receitas'],
+  ['Farmhouse on Boone', 'https://www.farmhouseonboone.com/', 'Receitas'],
+];
+const semBarra = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '').toLowerCase();
+/** Acrescenta só as sugestões que este caderno ainda não recebeu. Link apagado não volta e endereço já guardado não se repete. */
+export function juntarSugestoes(e) {
+  // Cadernos de antes da versão 9 já tinham recebido as duas primeiras.
+  SUGESTOES.slice(e.sugestoesVistas ?? 2).forEach(([nome, url, assunto]) => {
+    const id = 'link-' + SUGESTOES.findIndex(s => s[1] === url);
+    if (!e.links.some(l => l.id === id || semBarra(l.url) === semBarra(url))) e.links.push({ id, nome, url, assunto, motivo: '', criadoEm: new Date().toISOString() });
+  });
+  e.sugestoesVistas = Math.max(e.sugestoesVistas ?? 2, SUGESTOES.length);
+}
+
+export const emBranco = nome => {
+  const e = { app: 'atelie-do-levain', formato: FORMATO, perfil: { nome, cidade: '', temperatura: 27, experiencia: '' }, levain: null, eventos: [], fornadas: [], tarefas: [], mensagens: [], links: [], sugestoesVistas: 0 };
+  juntarSugestoes(e); return e;
+};
 
 export const lerFoto = id => pedir(db.transaction('fotos').objectStore('fotos').get(id));
 export async function guardarFoto(id, url) { const tx = db.transaction('fotos', 'readwrite'); tx.objectStore('fotos').put(url, id); await terminar(tx); }
